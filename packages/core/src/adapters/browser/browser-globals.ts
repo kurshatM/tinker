@@ -1,7 +1,11 @@
-// Minimal ambient surface for `chrome.*` and `browser.*` globals.
+// Minimal ambient surface for the `chrome` / `browser` globals.
 // Kept here (not in IBrowserAdapter.ts) so port consumers never accidentally
 // import these types — they should depend on IBrowserAdapter, never on the
 // raw browser API. Only the two adapter files in this directory may use them.
+//
+// Note: we resolve via `globalThis["chrome"]` / `globalThis["browser"]`
+// rather than referencing the bare identifiers, to avoid wxt's auto-import
+// transformer rewriting them at extension build time.
 
 export interface BrowserPortLike {
   name: string;
@@ -49,14 +53,11 @@ export interface BrowserNamespace {
   };
 }
 
-declare const chrome: BrowserNamespace;
-declare const browser: BrowserNamespace;
-
 /** Resolve the right global. Caller decides which manifest version it expects. */
 export function getChromeGlobal(): BrowserNamespace {
-  return chrome;
+  return (globalThis as unknown as { chrome: BrowserNamespace }).chrome;
 }
 
 export function getBrowserGlobal(): BrowserNamespace {
-  return browser;
+  return (globalThis as unknown as { browser: BrowserNamespace }).browser;
 }

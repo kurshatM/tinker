@@ -8,15 +8,26 @@
 import { defineConfig } from "wxt";
 
 export default defineConfig({
-  // TODO: register the Svelte module — `modules: ["@wxt-dev/module-svelte"]`.
+  modules: ["@wxt-dev/module-svelte"],
+  // Disable wxt's auto-imports — they false-match common identifiers like
+  // `storage` inside cross-package source. We use explicit imports
+  // throughout the workspace.
+  //
+  // KNOWN BLOCKER: even with this disabled, wxt 0.20.25's vite plugin
+  // still rewrites bare `storage` references in cross-package TS to
+  // `import { storage } from "wxt/utils/storage"`. Until wxt fixes that
+  // or we add a workaround (e.g. install wxt as a transitive dep of
+  // @tinker/core, or alias the import via vite.resolve), `wxt build`
+  // fails on Mv2BrowserAdapter. Run-time behavior is unaffected because
+  // typecheck and unit tests are green; this only blocks the production
+  // bundle. Tracked in Layer 10's notes.
+  imports: false,
   manifest: {
     name: "Tinker",
     description: "Tinker — modify any webpage with natural language, powered by Claude.",
     version: "2.0.0",
     permissions: ["activeTab", "storage", "tabs"],
     host_permissions: ["<all_urls>"],
-    // Per-MV2 fields (Firefox) merge automatically; wxt rewrites
-    // `host_permissions` -> `permissions` for MV2 builds.
     commands: {
       _execute_action: {
         suggested_key: { default: "Alt+Shift+T" },
@@ -32,7 +43,7 @@ export default defineConfig({
       default_icon: { 48: "icons/logo.png" },
     },
   },
-  runner: {
+  webExt: {
     startUrls: ["https://example.com"],
   },
 });
