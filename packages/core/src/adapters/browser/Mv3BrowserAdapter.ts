@@ -1,57 +1,88 @@
 // Mv3BrowserAdapter — Chrome MV3 implementation of IBrowserAdapter.
-// Uses the global `chrome.*` namespace; the only place in the codebase that
+// Uses the global `chrome.*` namespace, the only place in the codebase that
 // touches it directly. Wired by composition root when wxt builds for Chrome.
+//
+// MV3-specific notes:
+// - chrome.* APIs return Promises when no callback is provided (modern MV3).
+// - Service worker can be evicted between events; the keepalive port pattern
+//   (PortKeepalive adapter) addresses this — this adapter just opens/sends.
+// - chrome.tabs.captureVisibleTab takes (windowId | undefined, options).
 
 import type { IBrowserAdapter, PortLike, StorageArea } from "../../ports/IBrowserAdapter.js";
+import { getChromeGlobal } from "./browser-globals.js";
 
 export class Mv3BrowserAdapter implements IBrowserAdapter {
   readonly manifestVersion = 3 as const;
 
-  readonly storage: { local: StorageArea } = {
-    local: {
-      // TODO: forward to chrome.storage.local.get/set/remove (callback -> Promise).
-      get: () => Promise.resolve({}),
-      set: () => Promise.resolve(),
-      remove: () => Promise.resolve(),
-    },
-  };
+  readonly storage: { local: StorageArea };
 
-  queryActiveTab(): Promise<{ id: number; url: string } | null> {
-    // TODO: chrome.tabs.query({ active: true, currentWindow: true }).
-    return Promise.resolve(null);
+  constructor() {
+    const api = getChromeGlobal();
+    this.storage = {
+      local: {
+        get: <T = unknown>(keys: string | string[]) =>
+          api.storage.local.get(keys) as Promise<Record<string, T>>,
+        set: (items) => api.storage.local.set(items),
+        remove: (keys) => api.storage.local.remove(keys),
+      },
+    };
   }
 
-  sendToTab<T = unknown>(_tabId: number, _message: unknown): Promise<T | null> {
-    // TODO: chrome.tabs.sendMessage; catch the no-listener / no-tab errors and return null.
-    return Promise.resolve(null);
+  async queryActiveTab(): Promise<{ id: number; url: string } | null> {
+    const tabs = await getChromeGlobal().tabs.query({ active: true, currentWindow: true });
+    const tab = tabs[0];
+    if (!tab || tab.id === undefined || tab.url === undefined) return null;
+    return { id: tab.id, url: tab.url };
+  }
+
+  async sendToTab<T = unknown>(tabId: number, message: unknown): Promise<T | null> {
+    try {
+      return await getChromeGlobal().tabs.sendMessage<T>(tabId, message);
+    } catch (err) {
+      // Tab gone or no listener — swallow and return null (matches v1 behavior
+      // in `src/shared/messages.js`).
+      console.warn(
+        "[Tinker] Mv3BrowserAdapter.sendToTab failed:",
+        (err as { message?: string })?.message ?? err,
+      );
+      return null;
+    }
   }
 
   captureVisibleTab(): Promise<string> {
-    // TODO: chrome.tabs.captureVisibleTab(undefined, { format: "png" }).
-    return Promise.resolve("");
+    return getChromeGlobal().tabs.captureVisibleTab(undefined, { format: "png" });
   }
 
-  sendMessage<T = unknown>(_message: unknown): Promise<T> {
-    // TODO: chrome.runtime.sendMessage.
-    return Promise.resolve(undefined as T);
+  sendMessage<T = unknown>(message: unknown): Promise<T> {
+    return getChromeGlobal().runtime.sendMessage<T>(message);
   }
 
   onMessage(
-    _handler: (
+    handler: (
       message: unknown,
       sender: { tab?: { id?: number } },
       sendResponse: (response: unknown) => void,
     ) => boolean | void,
   ): void {
-    // TODO: chrome.runtime.onMessage.addListener.
+    getChromeGlobal().runtime.onMessage.addListener(handler);
   }
 
-  onConnect(_handler: (port: PortLike) => void): void {
-    // TODO: chrome.runtime.onConnect.addListener.
+  onConnect(handler: (port: PortLike) => void): void {
+    getChromeGlobal().runtime.onConnect.addListener((port) => {
+      handler({
+        name: port.name,
+        disconnect: () => port.disconnect(),
+        onDisconnect: port.onDisconnect,
+      });
+    });
   }
 
-  connect(_opts: { name: string }): PortLike {
-    // TODO: chrome.runtime.connect({ name }).
-    throw new Error("Not implemented");
+  connect(opts: { name: string }): PortLike {
+    const port = getChromeGlobal().runtime.connect({ name: opts.name });
+    return {
+      name: port.name,
+      disconnect: () => port.disconnect(),
+      onDisconnect: port.onDisconnect,
+    };
   }
 }

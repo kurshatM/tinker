@@ -1,58 +1,85 @@
 // Mv2BrowserAdapter — Firefox MV2 implementation of IBrowserAdapter.
 // Uses the global `browser.*` namespace which natively returns Promises.
-// No keepalive needed (MV2 has a persistent background page) — IKeepalive is
-// a no-op there.
+// MV2 has a persistent background page — IKeepalive is effectively a no-op
+// there but the same PortKeepalive class still works.
+//
+// Firefox-specific notes:
+// - browser.tabs.captureVisibleTab takes (windowId | null, options).
+// - All browser.* APIs are promise-native (no callback shim needed).
 
 import type { IBrowserAdapter, PortLike, StorageArea } from "../../ports/IBrowserAdapter.js";
+import { getBrowserGlobal } from "./browser-globals.js";
 
 export class Mv2BrowserAdapter implements IBrowserAdapter {
   readonly manifestVersion = 2 as const;
 
-  readonly storage: { local: StorageArea } = {
-    local: {
-      // TODO: forward to browser.storage.local.* (already Promise-returning).
-      get: () => Promise.resolve({}),
-      set: () => Promise.resolve(),
-      remove: () => Promise.resolve(),
-    },
-  };
+  readonly storage: { local: StorageArea };
 
-  queryActiveTab(): Promise<{ id: number; url: string } | null> {
-    // TODO: browser.tabs.query({ active: true, currentWindow: true }).
-    return Promise.resolve(null);
+  constructor() {
+    const api = getBrowserGlobal();
+    this.storage = {
+      local: {
+        get: <T = unknown>(keys: string | string[]) =>
+          api.storage.local.get(keys) as Promise<Record<string, T>>,
+        set: (items) => api.storage.local.set(items),
+        remove: (keys) => api.storage.local.remove(keys),
+      },
+    };
   }
 
-  sendToTab<T = unknown>(_tabId: number, _message: unknown): Promise<T | null> {
-    // TODO: browser.tabs.sendMessage with try/catch -> null on missing listener.
-    return Promise.resolve(null);
+  async queryActiveTab(): Promise<{ id: number; url: string } | null> {
+    const tabs = await getBrowserGlobal().tabs.query({ active: true, currentWindow: true });
+    const tab = tabs[0];
+    if (!tab || tab.id === undefined || tab.url === undefined) return null;
+    return { id: tab.id, url: tab.url };
+  }
+
+  async sendToTab<T = unknown>(tabId: number, message: unknown): Promise<T | null> {
+    try {
+      return await getBrowserGlobal().tabs.sendMessage<T>(tabId, message);
+    } catch (err) {
+      console.warn(
+        "[Tinker] Mv2BrowserAdapter.sendToTab failed:",
+        (err as { message?: string })?.message ?? err,
+      );
+      return null;
+    }
   }
 
   captureVisibleTab(): Promise<string> {
-    // TODO: browser.tabs.captureVisibleTab(null, { format: "png" }).
-    return Promise.resolve("");
+    return getBrowserGlobal().tabs.captureVisibleTab(null, { format: "png" });
   }
 
-  sendMessage<T = unknown>(_message: unknown): Promise<T> {
-    // TODO: browser.runtime.sendMessage.
-    return Promise.resolve(undefined as T);
+  sendMessage<T = unknown>(message: unknown): Promise<T> {
+    return getBrowserGlobal().runtime.sendMessage<T>(message);
   }
 
   onMessage(
-    _handler: (
+    handler: (
       message: unknown,
       sender: { tab?: { id?: number } },
       sendResponse: (response: unknown) => void,
     ) => boolean | void,
   ): void {
-    // TODO: browser.runtime.onMessage.addListener.
+    getBrowserGlobal().runtime.onMessage.addListener(handler);
   }
 
-  onConnect(_handler: (port: PortLike) => void): void {
-    // TODO: browser.runtime.onConnect.addListener.
+  onConnect(handler: (port: PortLike) => void): void {
+    getBrowserGlobal().runtime.onConnect.addListener((port) => {
+      handler({
+        name: port.name,
+        disconnect: () => port.disconnect(),
+        onDisconnect: port.onDisconnect,
+      });
+    });
   }
 
-  connect(_opts: { name: string }): PortLike {
-    // TODO: browser.runtime.connect({ name }).
-    throw new Error("Not implemented");
+  connect(opts: { name: string }): PortLike {
+    const port = getBrowserGlobal().runtime.connect({ name: opts.name });
+    return {
+      name: port.name,
+      disconnect: () => port.disconnect(),
+      onDisconnect: port.onDisconnect,
+    };
   }
 }
