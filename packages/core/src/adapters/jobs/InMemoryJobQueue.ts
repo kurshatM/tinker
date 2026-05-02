@@ -1,9 +1,11 @@
 // InMemoryJobQueue — IJobQueue with write-through persistence.
-// Direct port of v1's `background/queue.js`.
+// Direct port of v1's `src/background/queue.js`.
 
 import type { QueueEntry } from "../../messages/types.js";
 import type { IBrowserAdapter } from "../../ports/IBrowserAdapter.js";
 import type { IJobQueue } from "../../ports/IJobQueue.js";
+
+const DEFAULT_KEY = "jobQueue";
 
 export interface InMemoryJobQueueDeps {
   browserAdapter: IBrowserAdapter;
@@ -14,38 +16,50 @@ export interface InMemoryJobQueueDeps {
 
 export class InMemoryJobQueue implements IJobQueue {
   private items: QueueEntry[] = [];
+  private readonly key: string;
+  private readonly newId: () => string;
 
-  constructor(protected readonly _deps: InMemoryJobQueueDeps) {}
+  constructor(protected readonly _deps: InMemoryJobQueueDeps) {
+    this.key = _deps.storageKey ?? DEFAULT_KEY;
+    this.newId = _deps.newId ?? (() => `q_${Date.now()}`);
+  }
 
   list(): QueueEntry[] {
     return this.items;
   }
 
-  add(_item: Omit<QueueEntry, "id">): QueueEntry {
-    // TODO: { id: newId() ?? "q_" + Date.now(), …item }, push, persist.
-    return { ...(_item as Omit<QueueEntry, "id">), id: "" } as QueueEntry;
+  add(item: Omit<QueueEntry, "id">): QueueEntry {
+    const entry: QueueEntry = { id: this.newId(), ...item };
+    this.items.push(entry);
+    void this.persist();
+    return entry;
   }
 
-  edit(_id: string, _prompt: string): void {
-    // TODO.
+  edit(id: string, prompt: string): void {
+    const item = this.items.find((q) => q.id === id);
+    if (!item) return;
+    item.prompt = prompt;
+    void this.persist();
   }
 
-  remove(_id: string): void {
-    // TODO.
+  remove(id: string): void {
+    this.items = this.items.filter((q) => q.id !== id);
+    void this.persist();
   }
 
   shift(): QueueEntry | null {
-    // TODO: this.items.shift() ?? null, persist.
-    return null;
+    const next = this.items.shift() ?? null;
+    void this.persist();
+    return next;
   }
 
-  persist(): Promise<void> {
-    // TODO: storage.set({ jobQueue: this.items }).
-    return Promise.resolve();
+  async persist(): Promise<void> {
+    await this._deps.browserAdapter.storage.local.set({ [this.key]: this.items });
   }
 
-  restore(): Promise<void> {
-    // TODO: storage.get("jobQueue") -> this.items.
-    return Promise.resolve();
+  async restore(): Promise<void> {
+    const stored = await this._deps.browserAdapter.storage.local.get<QueueEntry[]>(this.key);
+    const value = stored[this.key];
+    this.items = Array.isArray(value) ? value : [];
   }
 }
