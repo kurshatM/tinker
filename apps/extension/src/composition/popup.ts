@@ -20,15 +20,10 @@ export interface WirePopupOptions {
   manifestVersion: 2 | 3;
 }
 
-export function wirePopup(_opts: WirePopupOptions): PopupWiring {
-  // TODO:
-  //   const ba = manifestVersion === 3 ? new Mv3BrowserAdapter() : new Mv2BrowserAdapter();
-  //   const bus = new TypedMessageBus({ browserAdapter: ba });
-  //   bus.start();
-  //   return { browserAdapter: ba, bus };
-  void Mv2BrowserAdapter;
-  void Mv3BrowserAdapter;
-  void TypedMessageBus;
-
-  throw new Error("wirePopup stub — implement composition.");
+export function wirePopup(opts: WirePopupOptions): PopupWiring {
+  const browserAdapter: IBrowserAdapter =
+    opts.manifestVersion === 3 ? new Mv3BrowserAdapter() : new Mv2BrowserAdapter();
+  const bus = new TypedMessageBus({ browserAdapter, logTag: "popup" });
+  bus.start();
+  return { browserAdapter, bus };
 }

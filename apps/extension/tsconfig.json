@@ -1,10 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": ".",
+    // No rootDir — see packages/inspectors/tsconfig.json for rationale.
+    // Cross-package paths to @tinker/* src/ would be flagged as
+    // out-of-tree under a single rootDir.
     "outDir": ".output/types",
     "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
-    "types": ["chrome", "wxt/browser", "vitest/globals"],
+    "types": ["chrome", "wxt/vite-builder-env", "vitest/globals"],
     "paths": {
       "@tinker/core": ["../../packages/core/src"],
       "@tinker/core/*": ["../../packages/core/src/*"],
@@ -16,5 +18,5 @@
       "@tinker/workers/*": ["../../packages/workers/src/*"]
     }
   },
-  "include": ["entrypoints/**/*", "src/**/*", "wxt.config.ts"]
+  "include": ["entrypoints/**/*", "src/**/*", "wxt.config.ts", ".wxt/wxt.d.ts"]
 }

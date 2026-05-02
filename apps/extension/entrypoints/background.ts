@@ -3,11 +3,10 @@
 // MV2 it becomes a persistent background page. The composition root handles
 // the difference; this file is intentionally tiny.
 
-import { defineBackground } from "wxt/sandbox";
+import { defineBackground } from "wxt/utils/define-background";
 import { wireBackground } from "../src/composition/index.js";
 
 export default defineBackground(() => {
-  // TODO: read import.meta.env.MANIFEST_VERSION; pass to wireBackground.
   const wiring = wireBackground({
     manifestVersion: (import.meta.env.MANIFEST_VERSION ?? 3) as 2 | 3,
     modelTransport: "direct",

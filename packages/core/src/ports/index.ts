@@ -2,7 +2,7 @@
 // parlance). Adapters in `../adapters/` implement these; the composition root
 // in apps/extension/src/composition/ wires concrete impls behind them.
 
-export type { IBrowserAdapter } from "./IBrowserAdapter.js";
+export type { IBrowserAdapter, PortLike, StorageArea } from "./IBrowserAdapter.js";
 export type { IModelClient, CompleteOptions, ContentBlock } from "./IModelClient.js";
 export type { IModelRouter } from "./IModelRouter.js";
 export type { IScreenshotter } from "./IScreenshotter.js";

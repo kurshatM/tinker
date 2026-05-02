@@ -3,7 +3,7 @@
   "compilerOptions": {
     // No rootDir — see packages/inspectors/tsconfig.json for rationale.
     "outDir": "dist",
-    "lib": ["ES2022", "WebWorker", "DOM"],
+    "lib": ["ES2022", "WebWorker", "DOM", "DOM.Iterable"],
     "types": [],
     "paths": { "@tinker/core": ["../core/src"], "@tinker/core/*": ["../core/src/*"] }
   },

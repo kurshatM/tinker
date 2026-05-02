@@ -7,12 +7,13 @@ import {
   AnthropicDirectClient,
   AutoModelRouter,
   BackendProxyClient,
+  CLASSIFIER_SYSTEM_PROMPT,
   ClaudeSharpener,
   ClaudeVerifier,
-  CLASSIFIER_SYSTEM_PROMPT,
   GENERATION_SYSTEM_PROMPT,
   InMemoryJobQueue,
   InMemoryJobStore,
+  LocalStorageModStore,
   Mv2BrowserAdapter,
   Mv3BrowserAdapter,
   PortKeepalive,
@@ -24,7 +25,14 @@ import {
   type IInspector,
   type IModelClient,
 } from "@tinker/core";
-import { AiInspector, PerfectedMode, QuickMode, VerifiedMode } from "@tinker/inspectors";
+import {
+  AiInspector,
+  PerfectedMode,
+  QuickMode,
+  VerifiedMode,
+} from "@tinker/inspectors";
+import { createFeedbackLoopRunner } from "../background/feedback-loop.js";
+import { registerBackgroundHandlers } from "../background/message-handlers.js";
 
 export interface BackgroundWiring {
   browserAdapter: IBrowserAdapter;
@@ -42,49 +50,105 @@ export interface WireBackgroundOptions {
   backendBaseUrl?: string;
 }
 
-export function wireBackground(_opts: WireBackgroundOptions): BackgroundWiring {
-  // TODO:
-  //   const ba = manifestVersion === 3 ? new Mv3BrowserAdapter() : new Mv2BrowserAdapter();
-  //   const bus = new TypedMessageBus({ browserAdapter: ba });
-  //   const client = modelTransport === "proxy" ? new BackendProxyClient(...) : new AnthropicDirectClient({ getApiKey: () => ba.storage.local.get("apiKey").then(r => r.apiKey ?? null) });
-  //   const router = new AutoModelRouter({ client, classifierPrompt: CLASSIFIER_SYSTEM_PROMPT });
-  //   const jobStore = new InMemoryJobStore({ browserAdapter: ba });
-  //   const queue = new InMemoryJobQueue({ browserAdapter: ba });
-  //   const keepalive = new PortKeepalive({ browserAdapter: ba, getActiveTabId: () => jobStore.get()?.tabId ?? null });
-  //   const screenshotter = new TabsCaptureScreenshotter({ browserAdapter: ba, getActiveTabId: () => jobStore.get()?.tabId ?? null });
-  //   const verifier = new ClaudeVerifier({ client, screenshotter, bus, verificationPrompt: VERIFICATION_SYSTEM_PROMPT });
-  //   const sharpener = new ClaudeSharpener({ client, screenshotter, bus, sharpeningPrompt: SHARPENING_SYSTEM_PROMPT });
-  //   const aiInspector = new AiInspector({
-  //     client, router, bus, jobStore, generationPrompt: GENERATION_SYSTEM_PROMPT,
-  //     resolveMode: (id) =>
-  //       id === "quick" ? new QuickMode({ bus, screenshotter })
-  //       : id === "perfected" ? new PerfectedMode({ bus, verifier, sharpener })
-  //       : new VerifiedMode({ bus, verifier }),
-  //   });
-  //   register message handlers on bus -> {handleStartJob, handleCancelJob, …}
-  //   return { browserAdapter: ba, client, inspectors: new Map([["ai", aiInspector]]), start: () => bus.start() }.
+export function wireBackground(opts: WireBackgroundOptions): BackgroundWiring {
+  const browserAdapter: IBrowserAdapter =
+    opts.manifestVersion === 3 ? new Mv3BrowserAdapter() : new Mv2BrowserAdapter();
 
-  // Touch every import so ts-noUnusedLocals doesn't fire on the stub.
-  void Mv2BrowserAdapter;
-  void Mv3BrowserAdapter;
-  void TypedMessageBus;
-  void AnthropicDirectClient;
-  void BackendProxyClient;
-  void AutoModelRouter;
-  void InMemoryJobStore;
-  void InMemoryJobQueue;
-  void PortKeepalive;
-  void TabsCaptureScreenshotter;
-  void ClaudeVerifier;
-  void ClaudeSharpener;
-  void AiInspector;
-  void QuickMode;
-  void VerifiedMode;
-  void PerfectedMode;
-  void GENERATION_SYSTEM_PROMPT;
-  void VERIFICATION_SYSTEM_PROMPT;
-  void SHARPENING_SYSTEM_PROMPT;
-  void CLASSIFIER_SYSTEM_PROMPT;
+  const bus = new TypedMessageBus({ browserAdapter, logTag: "background" });
 
-  throw new Error("wireBackground stub — implement composition.");
+  const client: IModelClient =
+    opts.modelTransport === "proxy"
+      ? new BackendProxyClient({
+          baseUrl: opts.backendBaseUrl ?? "",
+          getAuthToken: async () => null,
+        })
+      : new AnthropicDirectClient({
+          getApiKey: async () => {
+            const stored = await browserAdapter.storage.local.get<string>("apiKey");
+            return (stored["apiKey"] as string | undefined) ?? null;
+          },
+        });
+
+  const router = new AutoModelRouter({
+    client,
+    classifierPrompt: CLASSIFIER_SYSTEM_PROMPT,
+  });
+
+  const jobStore = new InMemoryJobStore({ browserAdapter });
+  const queue = new InMemoryJobQueue({ browserAdapter });
+  const modStore = new LocalStorageModStore({ browserAdapter });
+
+  const screenshotter = new TabsCaptureScreenshotter({
+    browserAdapter,
+    getActiveTabId: () => jobStore.get()?.tabId ?? null,
+  });
+
+  const keepalive = new PortKeepalive({
+    browserAdapter,
+    getActiveTabId: () => jobStore.get()?.tabId ?? null,
+    hasActiveJob: () => jobStore.get() !== null,
+  });
+
+  const persistJob = () => jobStore.persist();
+
+  const verifier = new ClaudeVerifier({
+    client,
+    screenshotter,
+    bus,
+    verificationPrompt: VERIFICATION_SYSTEM_PROMPT,
+    onPersist: persistJob,
+  });
+
+  const sharpener = new ClaudeSharpener({
+    client,
+    screenshotter,
+    bus,
+    sharpeningPrompt: SHARPENING_SYSTEM_PROMPT,
+    onPersist: persistJob,
+  });
+
+  const aiInspector = new AiInspector({
+    client,
+    router,
+    bus,
+    jobStore,
+    keepalive,
+    generationPrompt: GENERATION_SYSTEM_PROMPT,
+    onPersist: persistJob,
+    resolveMode: (id) =>
+      id === "quick"
+        ? new QuickMode({ bus, screenshotter, onPersist: persistJob })
+        : id === "perfected"
+          ? new PerfectedMode({ bus, verifier, sharpener, onPersist: persistJob })
+          : new VerifiedMode({ bus, verifier }),
+  });
+
+  const feedbackLoop = createFeedbackLoopRunner({
+    inspector: aiInspector,
+    jobStore,
+    queue,
+    bus,
+    modStore,
+  });
+
+  registerBackgroundHandlers({
+    bus,
+    jobStore,
+    queue,
+    modStore,
+    client,
+    aiInspector,
+    feedbackLoop,
+  });
+
+  return {
+    browserAdapter,
+    client,
+    inspectors: new Map<string, IInspector>([["ai", aiInspector]]),
+    start: () => {
+      bus.start();
+      void jobStore.restore();
+      void queue.restore();
+    },
+  };
 }

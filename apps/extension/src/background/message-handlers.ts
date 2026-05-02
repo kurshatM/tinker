@@ -1,34 +1,184 @@
-// Per-action handler registrations for the typed bus. Each handler is a
-// pure-ish function over the wired graph. No global state; the graph is
-// captured by closure over `wireBackground`'s return value.
+// Per-action handler registrations for the typed bus. Direct port of v1's
+// stringly-typed switch in src/background/main.js, but with a wired graph
+// captured by closure rather than module globals.
 
 import {
   BackgroundActions,
+  ContentActions,
+  JobStep,
   QueueActions,
   type IInspector,
   type IJobQueue,
   type IJobStore,
   type IMessageBus,
+  type IModelClient,
+  type IModStore,
+  type ModRecord,
 } from "@tinker/core";
+import type { FeedbackLoopRunner } from "./feedback-loop.js";
 
 export interface RegisterBackgroundHandlersDeps {
   bus: IMessageBus;
   jobStore: IJobStore;
   queue: IJobQueue;
+  modStore: IModStore;
+  client: IModelClient;
   aiInspector: IInspector;
+  feedbackLoop: FeedbackLoopRunner;
 }
 
-export function registerBackgroundHandlers(_deps: RegisterBackgroundHandlersDeps): void {
-  // TODO: bus.on(BackgroundActions.StartJob, ...);
-  //       bus.on(BackgroundActions.GetJobStatus, ...);
-  //       bus.on(BackgroundActions.UserConfirm, ...);
-  //       bus.on(BackgroundActions.RetryWithFeedback, ...);
-  //       bus.on(BackgroundActions.CancelJob, ...);
-  //       bus.on(BackgroundActions.TestApiKey, ...);
-  //       bus.on(QueueActions.QueueJob, ...);
-  //       bus.on(QueueActions.GetQueue, ...);
-  //       bus.on(QueueActions.EditQueueItem, ...);
-  //       bus.on(QueueActions.RemoveQueueItem, ...);
-  void BackgroundActions;
-  void QueueActions;
+export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps): void {
+  const { bus, jobStore, queue, modStore, client, aiInspector, feedbackLoop } = deps;
+
+  bus.on(BackgroundActions.StartJob, async (req) => {
+    // Fire-and-forget activation; the popup polls GetJobStatus for progress.
+    void aiInspector
+      .activate({
+        tabId: req.tabId,
+        prompt: req.prompt,
+        scope: req.scope,
+        url: req.url,
+        hostname: req.hostname,
+        storageKey: req.storageKey,
+        existingPrompts: req.existingPrompts,
+        modelOverride: req.modelOverride,
+        modeOverride: req.modeOverride,
+        domSnapshot: req.domSnapshot,
+      })
+      .then(() => feedbackLoop.drainQueue())
+      .catch((err) => {
+        console.error("[Tinker] StartJob activation failed:", err);
+      });
+
+    // Return a placeholder modId — the popup mostly polls for the real one.
+    return { ok: true as const, modId: jobStore.get()?.modId ?? "" };
+  });
+
+  bus.on(BackgroundActions.GetJobStatus, () => {
+    const job = jobStore.get();
+    if (!job) return { active: false };
+    return {
+      active: true,
+      step: job.step,
+      attempt: job.attempt,
+      modId: job.modId,
+      screenshot: job.screenshot,
+      error: job.error,
+      prompt: job.prompt,
+      model: job.model,
+      scope: job.scope,
+      sharpeningCount: job.sharpeningCount,
+    };
+  });
+
+  bus.on(BackgroundActions.UserConfirm, async (req) => {
+    const job = jobStore.get();
+    if (!job) return { ok: false, error: "No active job" };
+
+    if (req.confirmed) {
+      const mod: ModRecord = {
+        id: job.modId,
+        prompt: job.prompt,
+        css: job.css,
+        js: job.js,
+        enabled: true,
+        scope: job.scope,
+        createdAt: Date.now(),
+        screenshot: job.screenshot,
+        verificationNotes: job.verificationNotes,
+        attempts: job.attempt,
+      };
+      await modStore.save(job.scope, job.hostname, job.url, mod);
+      await bus.sendToTab(job.tabId, { action: ContentActions.RemoveConfirmToast });
+      job.step = JobStep.Done;
+      jobStore.clear();
+      void feedbackLoop.drainQueue();
+      return { ok: true };
+    }
+
+    // User clicked No — leave the toast handler to render the feedback form.
+    await bus.sendToTab(job.tabId, { action: ContentActions.RemoveConfirmToast });
+    return { ok: true };
+  });
+
+  bus.on(BackgroundActions.RetryWithFeedback, async (req) => {
+    const old = jobStore.get();
+    const tabId = old?.tabId ?? req.tabId;
+    if (!old) return { ok: true as const, modId: "" };
+
+    // Abort the old job and clear any in-page mod from the previous attempt.
+    old.aborted = true;
+    await bus.sendToTab(tabId, {
+      action: ContentActions.RemoveMod,
+      modId: old.modId,
+    });
+    await bus.sendToTab(tabId, { action: ContentActions.RemoveConfirmToast });
+    await bus.sendToTab(tabId, {
+      action: ContentActions.ShowFixingSpinner,
+      message: "Re-tinkering...",
+    });
+
+    // Fresh snapshot.
+    const snapResp = await bus.sendToTab(tabId, {
+      action: ContentActions.GetSnapshot,
+    });
+    const snapshot = (snapResp as { snapshot?: string } | null)?.snapshot ?? "";
+
+    const combinedPrompt = `${old.prompt}, ${req.feedback}`;
+
+    void aiInspector
+      .activate({
+        tabId,
+        prompt: combinedPrompt,
+        scope: old.scope,
+        url: old.url,
+        hostname: old.hostname,
+        storageKey: old.storageKey,
+        existingPrompts: old.existingPrompts,
+        modelOverride: old.modelOverride,
+        modeOverride: old.modeOverride,
+        domSnapshot: snapshot,
+      })
+      .then(() => feedbackLoop.drainQueue())
+      .catch((err) => {
+        console.error("[Tinker] RetryWithFeedback activation failed:", err);
+      });
+
+    return { ok: true as const, modId: jobStore.get()?.modId ?? "" };
+  });
+
+  bus.on(BackgroundActions.CancelJob, async () => {
+    const job = jobStore.get();
+    if (!job) return { ok: true as const };
+    job.aborted = true;
+    await bus.sendToTab(job.tabId, {
+      action: ContentActions.RemoveMod,
+      modId: job.modId,
+    });
+    await bus.sendToTab(job.tabId, { action: ContentActions.RemoveConfirmToast });
+    jobStore.clear();
+    return { ok: true as const };
+  });
+
+  bus.on(BackgroundActions.TestApiKey, (req) => client.testApiKey(req.key));
+
+  bus.on(BackgroundActions.Generate, async (_req) => {
+    // Legacy synchronous-generate path is no longer in active use; keep a
+    // typed handler so old popup messages don't crash the bus.
+    return { error: "BackgroundActions.Generate is deprecated — use StartJob." };
+  });
+
+  bus.on(QueueActions.QueueJob, (req) => {
+    const entry = queue.add(req);
+    return { ok: true as const, queueId: entry.id };
+  });
+  bus.on(QueueActions.GetQueue, () => ({ queue: queue.list() }));
+  bus.on(QueueActions.EditQueueItem, (req) => {
+    queue.edit(req.id, req.prompt);
+    return { ok: true as const };
+  });
+  bus.on(QueueActions.RemoveQueueItem, (req) => {
+    queue.remove(req.id);
+    return { ok: true as const };
+  });
 }

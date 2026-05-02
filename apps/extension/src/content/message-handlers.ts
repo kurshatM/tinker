@@ -1,5 +1,6 @@
-// Content-script message handler registrations. Mirrors the background's
-// registerBackgroundHandlers pattern.
+// Content-script message handler registrations.
+// Wires every ContentActions verb to the resolved adapters from wireContent.
+// Mirrors v1 src/content/main.js's onMessage switch, but typed via the bus.
 
 import {
   ContentActions,
@@ -7,7 +8,22 @@ import {
   type IInjector,
   type IInspector,
   type IMessageBus,
+  type ModRecord,
 } from "@tinker/core";
+import { buildSnapshot } from "@tinker/workers";
+import { buildSerializedDom } from "./build-serialized-dom.js";
+import { cropElement } from "./crop-element.js";
+
+export interface ToastHost {
+  showConfirm(modId: string): void;
+  showSpinner(message: string): void;
+  remove(): void;
+}
+
+export interface ContentKeepalive {
+  open(): void;
+  close(): void;
+}
 
 export interface RegisterContentHandlersDeps {
   bus: IMessageBus;
@@ -15,23 +31,82 @@ export interface RegisterContentHandlersDeps {
   diagnostics: IDiagnostics;
   smartInspector: IInspector;
   /** Show/hide the in-page toast components (mounted into a shadow root). */
-  toastHost: { showConfirm(modId: string): void; showSpinner(message: string): void; remove(): void };
-  keepalive: { open(): void; close(): void };
+  toastHost: ToastHost;
+  keepalive: ContentKeepalive;
 }
 
-export function registerContentHandlers(_deps: RegisterContentHandlersDeps): void {
-  // TODO: bus.on(ContentActions.GetSnapshot, ...);
-  //       bus.on(ContentActions.GetDiagnostics, ...);
-  //       bus.on(ContentActions.Inject, ({ mod }) => deps.injector.inject(mod));
-  //       bus.on(ContentActions.RemoveMod, ({ modId }) => deps.injector.remove(modId));
-  //       bus.on(ContentActions.GetModifiedElements, ({ css }) => ...);
-  //       bus.on(ContentActions.CropElement, ...);
-  //       bus.on(ContentActions.ShowConfirmToast, ...);
-  //       bus.on(ContentActions.ShowFixingSpinner, ...);
-  //       bus.on(ContentActions.RemoveConfirmToast, ...);
-  //       bus.on(ContentActions.OpenKeepalive, ...);
-  //       bus.on(ContentActions.CloseKeepalive, ...);
-  //       bus.on(ContentActions.ActivateSmartInspect, ...);
-  //       bus.on(ContentActions.DeactivateSmartInspect, ...);
-  void ContentActions;
+export function registerContentHandlers(deps: RegisterContentHandlersDeps): void {
+  const { bus, injector, diagnostics, smartInspector, toastHost, keepalive } = deps;
+
+  // Snapshot — main-thread DOM walk + pure heuristic.
+  bus.on(ContentActions.GetSnapshot, () => {
+    const serialized = buildSerializedDom();
+    const snapshot = buildSnapshot(serialized);
+    return { snapshot: JSON.stringify(snapshot) };
+  });
+
+  bus.on(ContentActions.GetDiagnostics, () => diagnostics.gather());
+
+  bus.on(ContentActions.Inject, (req) => {
+    injector.inject(req.mod as Pick<ModRecord, "id" | "css" | "js">);
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.RemoveMod, (req) => {
+    injector.remove(req.modId);
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.GetModifiedElements, (req) => ({
+    elements: diagnostics.getModifiedElements(req.css),
+  }));
+
+  bus.on(ContentActions.CropElement, async (req) => ({
+    croppedDataUrl: await cropElement(req.rect, req.screenshotDataUrl),
+  }));
+
+  bus.on(ContentActions.ShowConfirmToast, (req) => {
+    toastHost.showConfirm(req.modId);
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.ShowFixingSpinner, (req) => {
+    toastHost.showSpinner(req.message);
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.RemoveConfirmToast, () => {
+    toastHost.remove();
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.OpenKeepalive, () => {
+    keepalive.open();
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.CloseKeepalive, () => {
+    keepalive.close();
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.ActivateSmartInspect, async () => {
+    await smartInspector.activate({
+      tabId: 0,
+      url: location.href,
+      hostname: location.hostname,
+      scope: "page",
+      storageKey: "",
+      existingPrompts: [],
+      modelOverride: "auto",
+      modeOverride: "verified",
+      prompt: "",
+    });
+    return { ok: true as const };
+  });
+
+  bus.on(ContentActions.DeactivateSmartInspect, async () => {
+    await smartInspector.deactivate();
+    return { ok: true as const };
+  });
 }
