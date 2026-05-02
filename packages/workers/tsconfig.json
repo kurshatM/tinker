@@ -1,7 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
+    // No rootDir — see packages/inspectors/tsconfig.json for rationale.
     "outDir": "dist",
     "lib": ["ES2022", "WebWorker", "DOM"],
     "types": [],

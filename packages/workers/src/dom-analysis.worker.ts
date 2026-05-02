@@ -1,35 +1,25 @@
 // Web Worker entry — DOM analysis.
-// Hosts: classification (Smart Inspect's symbol/text/nesting categorization)
-// and snapshot building (the JSON Claude is fed for AI generation).
+// Hosts: classification (Smart Inspect's symbol/text/nesting categorization,
+// stub for now) and snapshot building (the JSON Claude is fed for AI
+// generation).
 //
 // Why a worker: classification on a deep page can walk thousands of elements
-// and read computed styles. Doing that on the main thread blocks user input.
-// Per STACK.md §10 Q5 default: always-worker (no main-thread fast path).
+// and read computed styles. Snapshot building has heavy heuristics for image
+// grouping and content-outline traversal. Doing either on the main thread
+// blocks user input. Per STACK.md §10 Q5 default: always-worker.
 
-import type { DomAnalysisRpc } from "./rpc/comlink-types.js";
+import * as Comlink from "comlink";
+import { buildSnapshot } from "./dom-snapshot/build-snapshot.js";
+import type { DomAnalysisRpc, SerializedDom } from "./rpc/comlink-types.js";
 
 const api: DomAnalysisRpc = {
-  classify(_serializedDom: string) {
-    // TODO: parse the serialized form, classify each element as
-    // symbol/text/neutral, compute nesting depth within same-category ancestors.
-    return Promise.resolve([]);
+  async classify(_serializedDom: string) {
+    // TODO: Smart Inspect deferred — fill once SmartInspector is wired.
+    return [];
   },
-  buildSnapshot(_serializedDom: string) {
-    // TODO: reproduce v1's getDomSnapshot() against the serialized form:
-    // image grouping, content outline walk, image samples.
-    return Promise.resolve({
-      title: "",
-      url: "",
-      viewport: "",
-      imageSelector: "",
-      imageCount: 0,
-      exampleSrc: "",
-      hasLazyImages: false,
-      imageSamples: [],
-      contentOutline: "",
-    });
+  async buildSnapshot(serialized: SerializedDom) {
+    return buildSnapshot(serialized);
   },
 };
 
-// TODO: import * as Comlink from "comlink"; Comlink.expose(api);
-void api;
+Comlink.expose(api);

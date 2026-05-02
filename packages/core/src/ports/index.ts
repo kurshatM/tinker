@@ -6,7 +6,7 @@ export type { IBrowserAdapter } from "./IBrowserAdapter.js";
 export type { IModelClient, CompleteOptions, ContentBlock } from "./IModelClient.js";
 export type { IModelRouter } from "./IModelRouter.js";
 export type { IScreenshotter } from "./IScreenshotter.js";
-export type { IDomScanner } from "./IDomScanner.js";
+export type { IDomScanner, DomSnapshot } from "./IDomScanner.js";
 export type {
   IElementClassifier,
   ElementCategory,
