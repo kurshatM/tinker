@@ -1,2 +1,19 @@
 node_modules/
 dist/
+.output/
+.wxt/
+*.log
+.DS_Store
+
+# Server
+.env
+.env.local
+*.tsbuildinfo
+
+# Drizzle
+drizzle/migrations/.snapshot.json
+
+# Test artifacts
+playwright-report/
+test-results/
+coverage/
