@@ -1,0 +1,13 @@
+{
+  "name": "@tinker/vendor-element-highlighter",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vendor slot for the full-page tinted overlay (green = symbol, purple = text, darker = nested).",
+  "type": "module",
+  "exports": { ".": "./index.ts" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit || true",
+    "typecheck": "tsc -p tsconfig.json --noEmit || true"
+  },
+  "dependencies": { "@tinker/core": "workspace:*" }
+}

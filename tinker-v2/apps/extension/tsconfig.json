@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": ".output/types",
+    "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
+    "types": ["chrome", "wxt/browser", "vitest/globals"],
+    "paths": {
+      "@tinker/core": ["../../packages/core/src"],
+      "@tinker/core/*": ["../../packages/core/src/*"],
+      "@tinker/ui": ["../../packages/ui/src"],
+      "@tinker/ui/*": ["../../packages/ui/src/*"],
+      "@tinker/inspectors": ["../../packages/inspectors/src"],
+      "@tinker/inspectors/*": ["../../packages/inspectors/src/*"],
+      "@tinker/workers": ["../../packages/workers/src"],
+      "@tinker/workers/*": ["../../packages/workers/src/*"]
+    }
+  },
+  "include": ["entrypoints/**/*", "src/**/*", "wxt.config.ts"]
+}

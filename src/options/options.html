@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Tinker Settings</title>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,200..800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --scroll-paper: #FAF8F5;
+      --scroll-rod: #2C2826;
+      --scroll-rod-light: #3D3835;
+      --scroll-rod-accent: #B8A088;
+      --ink-primary: #1A1816;
+      --ink-secondary: #6B635B;
+      --ink-faint: #B5ADA3;
+      --vermillion: #D44B2C;
+      --indigo: #3D5A80;
+      --success-green: #5B8C5A;
+      --error-red: #A63D2F;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: "Newsreader", Georgia, serif;
+      background: #EDEAE5;
+      display: flex;
+      justify-content: center;
+      padding: 60px 20px;
+      color: var(--ink-primary);
+      font-size: 13px;
+    }
+
+    .scroll-container {
+      display: flex;
+      flex-direction: row;
+      align-items: stretch;
+      max-width: 480px;
+      width: 100%;
+    }
+
+    .scroll-rod {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: 18px;
+      flex-shrink: 0;
+    }
+
+    .rod-bar {
+      flex: 1;
+      width: 14px;
+      border-radius: 2px;
+      background: repeating-linear-gradient(180deg, var(--scroll-rod) 0px, var(--scroll-rod-light) 3px, var(--scroll-rod) 5px);
+    }
+
+    .rod-cap {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 40% 35%, #D4BFA0, var(--scroll-rod-accent) 55%, #8A7460);
+      flex-shrink: 0;
+    }
+
+    .rod-left { margin-right: -2px; }
+    .rod-right { margin-left: -2px; }
+
+    .scroll-paper {
+      flex: 1;
+      background: var(--scroll-paper);
+      border-top: 2px solid #EDE9E2;
+      border-bottom: 2px solid #EDE9E2;
+      padding: 32px 28px;
+    }
+
+    h1 {
+      font-family: "Newsreader", Georgia, serif;
+      font-size: 22px;
+      font-weight: 200;
+      color: var(--ink-primary);
+      margin-bottom: 24px;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--ink-secondary);
+      margin-bottom: 6px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    input[type="password"] {
+      width: 100%;
+      padding: 8px 0;
+      border: none;
+      border-bottom: 2px solid var(--ink-faint);
+      background: transparent;
+      color: var(--ink-primary);
+      font-family: inherit;
+      font-size: 14px;
+      outline: none;
+      margin-bottom: 20px;
+      transition: border-color 0.2s;
+    }
+
+    input[type="password"]:focus {
+      border-bottom-color: var(--vermillion);
+    }
+
+    input[type="password"]::placeholder {
+      color: var(--ink-faint);
+      font-style: italic;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 10px;
+    }
+
+    button {
+      padding: 8px 18px;
+      border: none;
+      border-radius: 3px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: opacity 0.15s;
+    }
+
+    button:hover { opacity: 0.85; }
+
+    #save-btn {
+      background: var(--vermillion);
+      color: #fff;
+    }
+
+    #test-btn {
+      background: transparent;
+      color: var(--ink-secondary);
+      border: 1px solid var(--ink-faint);
+    }
+
+    #test-btn:hover {
+      border-color: var(--ink-secondary);
+      color: var(--ink-primary);
+    }
+
+    .status {
+      margin-top: 16px;
+      font-size: 12px;
+      display: none;
+    }
+
+    .status.success {
+      display: block;
+      color: var(--success-green);
+    }
+
+    .status.success::before {
+      content: "\2713 ";
+    }
+
+    .status.error {
+      display: block;
+      color: var(--error-red);
+    }
+
+    .status.error::before {
+      content: "\26A0\FE0E ";
+    }
+  </style>
+</head>
+<body>
+  <div class="scroll-container">
+    <div class="scroll-rod rod-left">
+      <div class="rod-cap"></div>
+      <div class="rod-bar"></div>
+      <div class="rod-cap"></div>
+    </div>
+    <div class="scroll-paper">
+      <h1>Tinker Settings</h1>
+      <label for="api-key">Anthropic API Key</label>
+      <input type="password" id="api-key" placeholder="sk-ant-...">
+      <div class="buttons">
+        <button id="save-btn">Save</button>
+        <button id="test-btn">Test connection</button>
+      </div>
+      <div id="status" class="status"></div>
+    </div>
+    <div class="scroll-rod rod-right">
+      <div class="rod-cap"></div>
+      <div class="rod-bar"></div>
+      <div class="rod-cap"></div>
+    </div>
+  </div>
+  <script src="options.js"></script>
+</body>
+</html>

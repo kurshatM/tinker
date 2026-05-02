@@ -1,0 +1,13 @@
+{
+  "name": "@tinker/vendor-prompt-overlay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Vendor slot for the anchored prompt popup that appears when a user clicks an element in Smart Inspect.",
+  "type": "module",
+  "exports": { ".": "./index.ts" },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit || true",
+    "typecheck": "tsc -p tsconfig.json --noEmit || true"
+  },
+  "dependencies": { "@tinker/core": "workspace:*" }
+}

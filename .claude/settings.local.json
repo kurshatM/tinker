@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(corepack prepare *)",
+      "Bash(pnpm --version)",
+      "Bash(corepack enable *)",
+      "Read(//opt/homebrew/bin/**)",
+      "Read(//Users/kurshatmuhammet/**)",
+      "Bash(npx --yes pnpm@9.12.0 --version)",
+      "Bash(npx --yes pnpm@9.12.0 install --filter @tinker/core --filter .)",
+      "Bash(npx --yes pnpm@9.12.0 --filter @tinker/core test)",
+      "Bash(npx --yes pnpm@9.12.0 --filter @tinker/core typecheck)"
+    ]
+  }
+}

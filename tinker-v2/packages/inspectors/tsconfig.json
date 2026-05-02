@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": [],
+    "paths": { "@tinker/core": ["../core/src"], "@tinker/core/*": ["../core/src/*"] }
+  },
+  "include": ["src/**/*.ts"]
+}

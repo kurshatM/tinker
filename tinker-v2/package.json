@@ -1,0 +1,27 @@
+{
+  "name": "tinker-v2",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Tinker — modify any webpage with natural language. v2 monorepo root.",
+  "type": "module",
+  "engines": {
+    "node": ">=20.10.0",
+    "pnpm": ">=9.0.0"
+  },
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "build": "pnpm -r --filter \"./apps/*\" --filter \"./packages/*\" run build",
+    "dev:extension": "pnpm --filter @tinker/extension run dev",
+    "dev:extension:firefox": "pnpm --filter @tinker/extension run dev:firefox",
+    "dev:server": "pnpm --filter @tinker/server run dev",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck",
+    "lint": "biome check .",
+    "format": "biome format --write .",
+    "clean": "pnpm -r exec rm -rf dist .output node_modules/.cache"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.0",
+    "typescript": "^5.6.0"
+  }
+}

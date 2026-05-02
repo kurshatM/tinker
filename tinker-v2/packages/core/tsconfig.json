@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    // DOM lib is included for *type-level* references in port interfaces
+    // (IHoverMorph touches HTMLElement/ShadowRoot, IElementClassifier touches
+    // ParentNode). Core has no runtime DOM dependency — adapters that need
+    // the DOM live in apps/extension's content composition root.
+    "lib": ["ES2022", "DOM"],
+    "types": []
+  },
+  "include": ["src/**/*.ts"]
+}

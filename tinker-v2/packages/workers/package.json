@@ -1,0 +1,26 @@
+{
+  "name": "@tinker/workers",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Off-main-thread workers — DOM analysis (smart-inspect classification, snapshot heuristics) and screenshot post-processing (cropping, downscaling). Comlink-style RPC.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./rpc": "./src/rpc/index.ts",
+    "./dom-analysis.worker": "./src/dom-analysis.worker.ts",
+    "./screenshot-postprocess.worker": "./src/screenshot-postprocess.worker.ts"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@tinker/core": "workspace:*",
+    "comlink": "^4.4.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

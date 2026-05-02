@@ -1,0 +1,36 @@
+/* CSS custom property mirror of `colors.ts`/`typography.ts`/`animations.ts`.
+   Imported by the popup, options, and the in-page overlay shadow root. */
+
+:root {
+  /* Colors */
+  --scroll-paper: #FAF8F5;
+  --scroll-paper-domain: #F0ECE4;
+  --scroll-rod: #2C2826;
+  --scroll-rod-light: #3D3835;
+  --scroll-rod-accent: #B8A088;
+  --ink-primary: #1A1816;
+  --ink-secondary: #6B635B;
+  --ink-faint: #B5ADA3;
+  --vermillion: #D44B2C;
+  --vermillion-dark: #BF3F22;
+  --vermillion-soft: #E8734F;
+  --indigo: #3D5A80;
+  --success-green: #5B8C5A;
+  --error-red: #A63D2F;
+
+  /* Smart Inspect tints */
+  --inspect-text-tint: rgba(184, 132, 248, 0.22);
+  --inspect-symbol-tint: rgba(102, 187, 106, 0.22);
+  --inspect-hover-border: #E91E8F;
+
+  /* Typography */
+  --font-serif: "Newsreader", Georgia, serif;
+
+  /* Animation */
+  --scroll-unroll-ms: 250ms;
+  --scroll-unroll-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  --hover-morph-ms: 180ms;
+  --hover-morph-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --underline-ms: 220ms;
+  --underline-ease: cubic-bezier(0.4, 0, 0.2, 1);
+}
