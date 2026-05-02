@@ -1,6 +1,6 @@
 // ReinjectOnLoad — IPersistence that pulls every enabled mod for the current
 // location and asks the injector to apply it. Direct port of v1's
-// `content/persist.js`.
+// `src/content/persist.js`.
 
 import type { IInjector } from "../../ports/IInjector.js";
 import type { IModStore } from "../../ports/IModStore.js";
@@ -16,8 +16,12 @@ export interface ReinjectOnLoadDeps {
 export class ReinjectOnLoad implements IPersistence {
   constructor(protected readonly _deps: ReinjectOnLoadDeps) {}
 
-  loadAndInject(): Promise<void> {
-    // TODO: list mods for current hostname/url, filter `enabled`, injector.inject(mod).
-    return Promise.resolve();
+  async loadAndInject(): Promise<void> {
+    const { hostname, href } = this._deps.getLocation();
+    const mods = await this._deps.modStore.list(hostname, href);
+    console.log("[Tinker] Loading persisted mods:", mods.length);
+    for (const mod of mods) {
+      if (mod.enabled) this._deps.injector.inject(mod);
+    }
   }
 }

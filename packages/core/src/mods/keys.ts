@@ -5,13 +5,11 @@ import type { ModScope } from "./types.js";
 
 export const MODS_PREFIX = "mods::" as const;
 
-export function getStorageKey(_scope: ModScope, _hostname: string, _url: string): string {
-  // TODO: scope === "domain" ? prefix+hostname : prefix+url.
-  return "";
+export function getStorageKey(scope: ModScope, hostname: string, url: string): string {
+  return scope === "domain" ? `${MODS_PREFIX}${hostname}` : `${MODS_PREFIX}${url}`;
 }
 
 /** Both keys for a given location, returned in [domain, page] order. */
-export function getAllStorageKeys(_hostname: string, _url: string): [string, string] {
-  // TODO.
-  return ["", ""];
+export function getAllStorageKeys(hostname: string, url: string): [string, string] {
+  return [`${MODS_PREFIX}${hostname}`, `${MODS_PREFIX}${url}`];
 }

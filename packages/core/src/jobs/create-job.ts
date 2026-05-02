@@ -9,20 +9,19 @@ export interface CreateJobOptions {
   now?: () => number;
 }
 
-export function createJob(_inputs: JobInputs, _opts: CreateJobOptions = {}): Job {
-  // TODO: build a Job with `modId: "mod_" + now()`, step=Classifying, attempt=1,
-  // empty css/js/screenshot/error/verificationNotes, model=null, aborted=false.
+export function createJob(inputs: JobInputs, opts: CreateJobOptions = {}): Job {
+  const now = opts.now ?? Date.now;
   return {
-    tabId: 0,
-    prompt: "",
-    scope: "page",
-    url: "",
-    hostname: "",
-    storageKey: "",
-    existingPrompts: [],
-    modelOverride: "auto",
-    modeOverride: "verified",
-    modId: "",
+    tabId: inputs.tabId,
+    prompt: inputs.prompt,
+    scope: inputs.scope,
+    url: inputs.url,
+    hostname: inputs.hostname,
+    storageKey: inputs.storageKey,
+    existingPrompts: inputs.existingPrompts ?? [],
+    modelOverride: inputs.modelOverride ?? "auto",
+    modeOverride: inputs.modeOverride ?? "verified",
+    modId: `mod_${now()}`,
     step: JobStep.Classifying,
     attempt: 1,
     css: "",
@@ -44,6 +43,6 @@ export class JobAbortedError extends Error {
   }
 }
 
-export function checkAborted(_job: Job): void {
-  // TODO: if (job.aborted) throw new JobAbortedError();
+export function checkAborted(job: Job): void {
+  if (job.aborted) throw new JobAbortedError();
 }

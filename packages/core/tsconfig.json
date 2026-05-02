@@ -7,7 +7,7 @@
     // (IHoverMorph touches HTMLElement/ShadowRoot, IElementClassifier touches
     // ParentNode). Core has no runtime DOM dependency — adapters that need
     // the DOM live in apps/extension's content composition root.
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": []
   },
   "include": ["src/**/*.ts"]
