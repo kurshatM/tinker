@@ -13,7 +13,7 @@ export interface ElementClassifierDeps {
 }
 
 export class ElementClassifier implements IElementClassifier {
-  constructor(private readonly _deps: ElementClassifierDeps) {}
+  constructor(protected readonly _deps: ElementClassifierDeps) {}
 
   classify(_root: ParentNode): Promise<ClassifiedElement[]> {
     // TODO: deps.classifyRemote(deps.serialize(root)).

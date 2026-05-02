@@ -11,7 +11,7 @@ export interface HighlighterDeps {
 }
 
 export class Highlighter implements IHighlighter {
-  constructor(private readonly _deps: HighlighterDeps) {}
+  constructor(protected readonly _deps: HighlighterDeps) {}
 
   render(_elements: ClassifiedElement[]): void {
     // TODO: for each element, create an absolutely-positioned <div> sized to

@@ -3,14 +3,22 @@
 // in apps/extension/src/composition/ wires concrete impls behind them.
 
 export type { IBrowserAdapter } from "./IBrowserAdapter.js";
-export type { IModelClient } from "./IModelClient.js";
+export type { IModelClient, CompleteOptions, ContentBlock } from "./IModelClient.js";
 export type { IModelRouter } from "./IModelRouter.js";
 export type { IScreenshotter } from "./IScreenshotter.js";
 export type { IDomScanner } from "./IDomScanner.js";
-export type { IElementClassifier, ElementCategory } from "./IElementClassifier.js";
+export type {
+  IElementClassifier,
+  ElementCategory,
+  ClassifiedElement,
+} from "./IElementClassifier.js";
 export type { IHighlighter } from "./IHighlighter.js";
-export type { IHoverMorph } from "./IHoverMorph.js";
-export type { IPromptOverlay } from "./IPromptOverlay.js";
+export type { IHoverMorph, HoverTarget } from "./IHoverMorph.js";
+export type {
+  IPromptOverlay,
+  PromptOverlayAnchor,
+  PromptOverlaySubmit,
+} from "./IPromptOverlay.js";
 export type { IInspector, InspectorActivationContext } from "./IInspector.js";
 export type { IInjector } from "./IInjector.js";
 export type { IModStore } from "./IModStore.js";

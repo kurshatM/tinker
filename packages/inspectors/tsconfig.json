@@ -1,7 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
+    // No rootDir — cross-package paths to @tinker/core's src/ resolve through
+    // the `paths` mapping below, and rootDir would treat those files as
+    // out-of-tree. We use `--noEmit` everywhere so rootDir wouldn't help
+    // anyway. Same approach in apps/extension.
     "outDir": "dist",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": [],

@@ -14,6 +14,20 @@ export interface InspectorActivationContext {
   existingPrompts: string[];
   modelOverride: ModelOverride;
   modeOverride: InspectorMode;
+
+  /**
+   * The user's natural-language ask. Required for AiInspector; SmartInspector
+   * ignores it (the prompt is captured later via the anchored popup).
+   */
+  prompt: string;
+
+  /**
+   * Pre-fetched DOM snapshot (the JSON string the model is fed). Required for
+   * AiInspector; SmartInspector ignores it. Optional so callers that don't
+   * have a snapshot at activation time (e.g. SmartInspector wiring) don't
+   * have to fabricate one.
+   */
+  domSnapshot?: string;
 }
 
 export interface IInspector {

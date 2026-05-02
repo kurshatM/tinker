@@ -34,7 +34,7 @@ export class SmartInspector implements IInspector {
   readonly id = "smart" as const;
   private active = false;
 
-  constructor(private readonly _deps: SmartInspectorDeps) {}
+  constructor(protected readonly _deps: SmartInspectorDeps) {}
 
   async activate(_ctx: InspectorActivationContext): Promise<void> {
     // TODO:
