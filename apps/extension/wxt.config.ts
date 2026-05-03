@@ -36,6 +36,12 @@ export default defineConfig({
     description: "Tinker — modify any webpage with natural language, powered by Claude.",
     version: "2.0.0",
     permissions: ["activeTab", "storage", "tabs"],
+    web_accessible_resources: [
+      {
+        resources: ["editor.html"],
+        matches: ["<all_urls>"],
+      },
+    ],
     host_permissions: ["<all_urls>"],
     commands: {
       _execute_action: {

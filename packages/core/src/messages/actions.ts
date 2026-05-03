@@ -34,6 +34,7 @@ export const BackgroundActions = {
   CancelJob: "cancelJob",
   TestApiKey: "testApiKey",
   CaptureVisibleTab: "captureVisibleTab",
+  OpenSmartEditor: "openSmartEditor",
 } as const;
 
 export const QueueActions = {

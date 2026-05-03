@@ -137,6 +137,17 @@ export interface MessageMap {
     request: {};
     response: { dataUrl: string } | { error: string };
   };
+  [BackgroundActions.OpenSmartEditor]: {
+    request: {
+      /** PNG data URL of the cropped element screenshot. */
+      dataUrl: string;
+      /** Stable selector path of the target element. */
+      selector: string;
+      /** Page-coordinate bounding rect of the target. */
+      rect: BoundingRect;
+    };
+    response: { ok: true; key: string } | { error: string };
+  };
 
   // ---- Queue actions ----
   [QueueActions.QueueJob]: { request: Omit<QueueEntry, "id">; response: { ok: true; queueId: string } };

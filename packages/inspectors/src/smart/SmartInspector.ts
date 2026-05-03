@@ -1,23 +1,25 @@
 // SmartInspector — implements IInspector for the manual element-overlay
 // mode. On activate it classifies the page, paints the tint overlay,
 // attaches the hover-morph border, and listens for pointermove/click.
-// Clicking an element captures a screenshot of it and opens the editor
-// panel. On deactivate every observer, listener, frame, and overlay node
-// is released.
+// Clicking an element captures a screenshot of it and posts a
+// `BackgroundActions.OpenSmartEditor` so the background can open the
+// editor in a new tab. On deactivate every observer, listener, frame,
+// and overlay node is released.
 
-import type {
-  ClassifiedElement,
-  CssJsEdit,
-  ElementHandle,
-  IEditorPanel,
-  IElementClassifier,
-  IElementScreenshotter,
-  IHighlighter,
-  IHoverMorph,
-  IInjector,
-  IInspector,
-  IModStore,
-  InspectorActivationContext,
+import {
+  BackgroundActions,
+  type ClassifiedElement,
+  type CssJsEdit,
+  type ElementHandle,
+  type IElementClassifier,
+  type IElementScreenshotter,
+  type IHighlighter,
+  type IHoverMorph,
+  type IInjector,
+  type IInspector,
+  type IMessageBus,
+  type IModStore,
+  type InspectorActivationContext,
 } from "@tinker/core";
 import { groupAncestor } from "./group-mode.js";
 import { selectorFor } from "./serialize-dom.js";
@@ -30,10 +32,11 @@ export interface SmartInspectorDeps {
   classifier: IElementClassifier;
   highlighter: IHighlighter;
   hoverMorph: IHoverMorph;
-  editorPanel: IEditorPanel;
   elementScreenshotter: IElementScreenshotter;
   injector: IInjector;
   modStore: IModStore;
+  /** Typed bus used to ask the background to open the editor tab. */
+  bus: IMessageBus;
   /** Returns the shadow root the overlay UI should render into. */
   getOverlayHost: () => ShadowRoot | HTMLElement;
 }
@@ -65,7 +68,12 @@ export class SmartInspector implements IInspector {
     this.active = true;
     this.context = ctx;
     const host = this._deps.getOverlayHost();
-    this.latestElements = await this._deps.classifier.classify(document);
+    try {
+      this.latestElements = await this._deps.classifier.classify(document);
+    } catch (err) {
+      console.error("[Tinker] Smart Inspect classify failed:", err);
+      this.latestElements = [];
+    }
     if (!this.active) return;
     this._deps.highlighter.render(this.latestElements);
     this._deps.hoverMorph.attach(host);
@@ -93,7 +101,6 @@ export class SmartInspector implements IInspector {
       this.resizeObserver.disconnect();
       this.resizeObserver = null;
     }
-    this._deps.editorPanel.close();
     this._deps.hoverMorph.detach();
     this._deps.highlighter.clear();
     this.latestElements = [];
@@ -159,7 +166,13 @@ export class SmartInspector implements IInspector {
 
   private async reclassify(): Promise<void> {
     if (!this.active) return;
-    const fresh = await this._deps.classifier.classify(document);
+    let fresh: ClassifiedElement[] = [];
+    try {
+      fresh = await this._deps.classifier.classify(document);
+    } catch (err) {
+      console.error("[Tinker] Smart Inspect reclassify failed:", err);
+      return;
+    }
     if (!this.active) return;
     this.latestElements = fresh;
     this._deps.highlighter.update(fresh);
@@ -199,9 +212,9 @@ export class SmartInspector implements IInspector {
   }
 
   private async openEditorFor(target: Element): Promise<void> {
-    let screenshot: Blob;
+    let blob: Blob;
     try {
-      screenshot = await this._deps.elementScreenshotter.capture(target);
+      blob = await this._deps.elementScreenshotter.capture(target);
     } catch (err) {
       console.warn("[Tinker] Smart Inspect screenshot capture failed:", err);
       return;
@@ -212,21 +225,28 @@ export class SmartInspector implements IInspector {
       selector: selectorFor(target),
       rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };
-    // MIT Licensed code should be implemented here.
-    // Click-to-editor opening animation. The vendor `editor-panel` slot
-    // wraps `open()` in a slide-in transition; the placeholder mounts
-    // statically in its final position. Receives: (Blob, ElementHandle,
-    // (CssJsEdit) => void). Returns: void. Side effect: mounts the panel
-    // into the overlay host.
-    this._deps.editorPanel.open(screenshot, handle, (edit) => this.applyEdit(edit));
+    let dataUrl: string;
+    try {
+      dataUrl = await blobToDataUrl(blob);
+    } catch (err) {
+      console.warn("[Tinker] Smart Inspect data URL conversion failed:", err);
+      return;
+    }
+    const response = await this._deps.bus.sendToBackground({
+      action: BackgroundActions.OpenSmartEditor,
+      dataUrl,
+      selector: handle.selector,
+      rect: handle.rect,
+    });
+    if (response && "error" in response) {
+      console.warn("[Tinker] Smart Inspect editor open failed:", response.error);
+    }
   }
 
-  private applyEdit(edit: CssJsEdit): void {
-    // Placeholder behavior: log the edit so developers can confirm the seam
-    // fires. When the MIT editor-panel is integrated, replace this body with
-    // the real apply-and-persist logic against `_deps.injector` and
-    // `_deps.modStore`. Keeping the placeholder a no-op (other than logging)
-    // means the inspector never half-applies an edit it cannot persist.
+  applyEdit(edit: CssJsEdit): void {
+    // Hook for runtime messages coming from the editor tab. Not yet wired
+    // through the bus; the editor's confirm flow will land here once the
+    // partner's vendored panel emits CssJsEdit objects back to this tab.
     const hostname = this.context?.hostname ?? "(unknown host)";
     console.info(`[Tinker] Smart Inspect edit emitted on ${hostname} (placeholder):`, edit);
   }
@@ -262,4 +282,13 @@ export class SmartInspector implements IInspector {
     }
     this.listeners = [];
   }
+}
+
+function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error("FileReader error"));
+    reader.readAsDataURL(blob);
+  });
 }

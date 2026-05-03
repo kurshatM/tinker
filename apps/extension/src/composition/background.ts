@@ -140,6 +140,7 @@ export function wireBackground(opts: WireBackgroundOptions): BackgroundWiring {
     aiInspector,
     feedbackLoop,
     screenshotter,
+    browserAdapter,
   });
 
   return {

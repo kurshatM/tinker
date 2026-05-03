@@ -8,6 +8,7 @@ import type { HoverTarget, IHoverMorph } from "@tinker/core";
 const BORDER_COLOR = "#E91E8F";
 const BORDER_WIDTH_PX = 2;
 const BORDER_NODE_ATTR = "data-tinker-hover-morph";
+const BORDER_Z_INDEX = "2147483647";
 
 export class HoverMorphController implements IHoverMorph {
   private border: HTMLDivElement | null = null;
@@ -17,15 +18,21 @@ export class HoverMorphController implements IHoverMorph {
     const div = document.createElement("div");
     div.setAttribute(BORDER_NODE_ATTR, "true");
     div.style.cssText = [
-      "position: absolute",
+      "position: fixed",
+      "display: block",
+      "visibility: hidden",
       "pointer-events: none",
       "box-sizing: border-box",
       `border: ${BORDER_WIDTH_PX}px solid ${BORDER_COLOR}`,
+      "border-radius: 3px",
       "left: 0",
       "top: 0",
       "width: 0",
       "height: 0",
-      "visibility: hidden",
+      `z-index: ${BORDER_Z_INDEX}`,
+      "margin: 0",
+      "padding: 0",
+      "background: transparent",
     ].join(";");
     host.appendChild(div);
     this.border = div;

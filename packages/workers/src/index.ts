@@ -7,3 +7,9 @@
 
 export * from "./rpc/index.js";
 export { buildSnapshot } from "./dom-snapshot/build-snapshot.js";
+export {
+  classifyJson,
+  classifyTree,
+  MAX_TINT_DEPTH,
+} from "./dom-classify/classify.js";
+export { classifyCategory, ICON_PIXEL_THRESHOLD } from "./dom-classify/classify-category.js";

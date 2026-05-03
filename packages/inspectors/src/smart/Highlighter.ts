@@ -17,6 +17,7 @@ const TINT_BASE_ALPHA = 0.55;
 const TINT_DEPTH_DARKEN_FACTOR = 0.78;
 const MAX_TINT_DEPTH = 3;
 const TINT_NODE_ATTR = "data-tinker-tint";
+const TINT_Z_INDEX = "2147483646";
 
 export interface HighlighterDeps {
   /** Element/shadow root the overlay nodes mount into. */
@@ -119,7 +120,10 @@ export class Highlighter implements IHighlighter {
     const baseColor = element.category === "symbol" ? TINT_SYMBOL_RGB : TINT_TEXT_RGB;
     const background = darkenForDepth(baseColor, element.nestingDepth);
     div.style.cssText = [
-      "position: absolute",
+      "position: fixed",
+      "display: block",
+      "visibility: visible",
+      "opacity: 1",
       `left: ${element.rect.x}px`,
       `top: ${element.rect.y}px`,
       `width: ${element.rect.width}px`,
@@ -127,6 +131,10 @@ export class Highlighter implements IHighlighter {
       `background: ${background}`,
       "pointer-events: none",
       "box-sizing: border-box",
+      "border-radius: 2px",
+      `z-index: ${TINT_Z_INDEX}`,
+      "margin: 0",
+      "padding: 0",
     ].join(";");
   }
 

@@ -7,6 +7,7 @@ import {
   ContentActions,
   JobStep,
   QueueActions,
+  type IBrowserAdapter,
   type IInspector,
   type IJobQueue,
   type IJobStore,
@@ -28,10 +29,22 @@ export interface RegisterBackgroundHandlersDeps {
   feedbackLoop: FeedbackLoopRunner;
   /** Used by Smart Inspect's element screenshot pipeline (content asks, bg captures). */
   screenshotter: IScreenshotter;
+  /** Browser adapter — used to access chrome.* APIs that are background-only (storage, tabs.create). */
+  browserAdapter: IBrowserAdapter;
 }
 
 export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps): void {
-  const { bus, jobStore, queue, modStore, client, aiInspector, feedbackLoop, screenshotter } = deps;
+  const {
+    bus,
+    jobStore,
+    queue,
+    modStore,
+    client,
+    aiInspector,
+    feedbackLoop,
+    screenshotter,
+    browserAdapter,
+  } = deps;
 
   bus.on(BackgroundActions.StartJob, async (req) => {
     // Fire-and-forget activation; the popup polls GetJobStatus for progress.
@@ -171,6 +184,35 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
       return { dataUrl };
     } catch (err) {
       const message = err instanceof Error ? err.message : "captureVisibleTab failed";
+      return { error: message };
+    }
+  });
+
+  bus.on(BackgroundActions.OpenSmartEditor, async (req) => {
+    try {
+      const key = `smart-editor:${Date.now()}:${Math.random().toString(36).slice(2, 10)}`;
+      const sourceTab = await browserAdapter.queryActiveTab();
+      await browserAdapter.storage.local.set({
+        [key]: {
+          dataUrl: req.dataUrl,
+          selector: req.selector,
+          rect: req.rect,
+          sourceTabId: sourceTab?.id ?? null,
+          createdAt: Date.now(),
+        },
+      });
+      const chromeApi = (globalThis as { chrome?: typeof chrome }).chrome;
+      const browserApi = (globalThis as { browser?: typeof chrome }).browser;
+      const tabsApi = chromeApi?.tabs ?? browserApi?.tabs;
+      const runtimeApi = chromeApi?.runtime ?? browserApi?.runtime;
+      if (!tabsApi || !runtimeApi) {
+        return { error: "tabs/runtime API unavailable" };
+      }
+      const editorUrl = `${runtimeApi.getURL("editor.html")}?key=${encodeURIComponent(key)}`;
+      await tabsApi.create({ url: editorUrl, active: true });
+      return { ok: true as const, key };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "OpenSmartEditor failed";
       return { error: message };
     }
   });
