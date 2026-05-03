@@ -558,26 +558,30 @@
 </script>
 
 <style>
-  .smart-inspect-btn {
-    display: block;
-    width: 100%;
-    margin-top: 10px;
-    padding: 8px 12px;
-    font-family: var(--font-serif, serif);
-    font-size: 13px;
-    color: var(--vermillion, #cc4d2a);
-    background: var(--scroll-paper, #fbf3e4);
-    border: 1px solid var(--vermillion, #cc4d2a);
-    border-radius: 4px;
+  :global(.brand-strip) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+  .smart-inspect-chip {
+    flex-shrink: 0;
+    padding: 4px 10px;
+    font-family: Newsreader, Georgia, serif;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--vermillion, #d44b2c);
+    background: transparent;
+    border: 1px solid var(--vermillion, #d44b2c);
+    border-radius: 12px;
     cursor: pointer;
+    line-height: 1.4;
+    transition: background 0.15s, color 0.15s;
   }
-  .smart-inspect-btn:hover {
-    background: var(--vermillion, #cc4d2a);
-    color: var(--scroll-paper, #fbf3e4);
-  }
-  .smart-inspect-btn.active {
-    background: var(--vermillion, #cc4d2a);
-    color: var(--scroll-paper, #fbf3e4);
+  .smart-inspect-chip:hover,
+  .smart-inspect-chip.active {
+    background: var(--vermillion, #d44b2c);
+    color: #fff;
   }
 </style>
 
@@ -594,6 +598,15 @@
         <img src="/icons/logo.png" alt="Tinker" class="brand-logo" />
         <span class="brand-name">Tinker</span>
       </div>
+      <button
+        type="button"
+        class="smart-inspect-chip"
+        class:active={smartActive}
+        onclick={() => void toggleSmartInspect()}
+        title="Smart Inspect: hover and click any element on the page to edit it visually"
+      >
+        {smartActive ? "Stop Inspect" : "Smart Inspect"}
+      </button>
     </div>
 
     {#if view === "setup"}
@@ -701,15 +714,6 @@
                 {/each}
                 <div bind:this={modeLineEl} class="mode-line"></div>
               </div>
-
-              <button
-                type="button"
-                class="smart-inspect-btn"
-                class:active={smartActive}
-                onclick={() => void toggleSmartInspect()}
-              >
-                {smartActive ? "Stop Smart Inspect" : "Smart Inspect"}
-              </button>
 
               {#if errorMessage}
                 <div class="error-msg">{errorMessage}</div>
