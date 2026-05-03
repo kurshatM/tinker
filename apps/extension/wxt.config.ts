@@ -12,16 +12,8 @@ export default defineConfig({
   modules: ["@wxt-dev/module-svelte"],
   // Disable wxt's auto-imports — they false-match common identifiers like
   // `storage` inside cross-package source. We use explicit imports
-  // throughout the workspace.
-  //
-  // KNOWN BLOCKER: even with this disabled, wxt 0.20.25's vite plugin
-  // still rewrites bare `storage` references in cross-package TS to
-  // `import { storage } from "wxt/utils/storage"`. Until wxt fixes that
-  // or we add a workaround (e.g. install wxt as a transitive dep of
-  // @tinker/core, or alias the import via vite.resolve), `wxt build`
-  // fails on Mv2BrowserAdapter. Run-time behavior is unaffected because
-  // typecheck and unit tests are green; this only blocks the production
-  // bundle. Tracked in Layer 10's notes.
+  // throughout the workspace. The `vite/utils/storage` alias below keeps
+  // wxt's residual rewrites resolvable.
   imports: false,
   vite: () => ({
     resolve: {
