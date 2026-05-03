@@ -626,7 +626,7 @@
     {:else}
       <div class="app-frame">
         <div class="paper-content">
-<div class="scope-bar">
+          <div class="scope-bar">
             <div bind:this={scopeSelectEl} class="scope-select">
               <a
                 href="#"
