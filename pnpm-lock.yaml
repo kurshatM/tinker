@@ -26,15 +26,15 @@ importers:
       '@tinker/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@tinker/vendor-editor-panel':
+        specifier: workspace:*
+        version: link:../../packages/vendor/editor-panel
       '@tinker/vendor-element-highlighter':
         specifier: workspace:*
         version: link:../../packages/vendor/element-highlighter
       '@tinker/vendor-hover-morph':
         specifier: workspace:*
         version: link:../../packages/vendor/hover-morph
-      '@tinker/vendor-prompt-overlay':
-        specifier: workspace:*
-        version: link:../../packages/vendor/prompt-overlay
       '@tinker/workers':
         specifier: workspace:*
         version: link:../../packages/workers
@@ -53,13 +53,13 @@ importers:
         version: 0.0.270
       '@wxt-dev/module-svelte':
         specifier: ^2.0.0
-        version: 2.0.5(svelte@5.55.5)(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))(wxt@0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4))
+        version: 2.0.5(svelte@5.55.5)(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))(wxt@0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4))
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
       wxt:
         specifier: ^0.20.0
         version: 0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4)
@@ -105,7 +105,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
 
   packages/core:
     dependencies:
@@ -118,20 +118,26 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
 
   packages/inspectors:
     dependencies:
       '@tinker/core':
         specifier: workspace:*
         version: link:../core
+      '@tinker/workers':
+        specifier: workspace:*
+        version: link:../workers
     devDependencies:
+      happy-dom:
+        specifier: ^15.0.0
+        version: 15.11.7
       typescript:
         specifier: ^5.6.0
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
 
   packages/ui:
     devDependencies:
@@ -146,7 +152,13 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
+
+  packages/vendor/editor-panel:
+    dependencies:
+      '@tinker/core':
+        specifier: workspace:*
+        version: link:../../core
 
   packages/vendor/element-highlighter:
     dependencies:
@@ -155,12 +167,6 @@ importers:
         version: link:../../core
 
   packages/vendor/hover-morph:
-    dependencies:
-      '@tinker/core':
-        specifier: workspace:*
-        version: link:../../core
-
-  packages/vendor/prompt-overlay:
     dependencies:
       '@tinker/core':
         specifier: workspace:*
@@ -180,7 +186,7 @@ importers:
         version: 5.9.3
       vitest:
         specifier: ^2.1.0
-        version: 2.1.9(@types/node@22.19.17)(lightningcss@1.32.0)
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
 
 packages:
 
@@ -2076,6 +2082,10 @@ packages:
   growly@1.3.0:
     resolution: {integrity: sha512-+xGQY0YyAWCnqy7Cd++hc2JqMYzlm0dG30Jd0beaA64sROr8C4nt8Yc9V5Ro3avlSUDTN0ulqP/VBKi1/lLygw==}
 
+  happy-dom@15.11.7:
+    resolution: {integrity: sha512-KyrFvnl+J9US63TEzwoiJOQzZBJY7KgBushJA8X61DMbNsH+2ONkDuLDnCnwUiPTF42tLoEmrPyoqbenVA5zrg==}
+    engines: {node: '>=18.0.0'}
+
   hono@4.12.16:
     resolution: {integrity: sha512-jN0ZewiNAWSe5khM3EyCmBb250+b40wWbwNILNfEvq84VREWwOIkuUsFONk/3i3nqkz7Oe1PcpM2mwQEK2L9Kg==}
     engines: {node: '>=16.9.0'}
@@ -3230,8 +3240,16 @@ packages:
     resolution: {integrity: sha512-rQicL7OwuqWdQWI33JkSXKcp7cuv1mJG8u3jRQwx/8aDsmhbTHs9ZRmNYOL+LX0wX8edIEQX8jj4bB60GoXtKA==}
     engines: {node: '>=18.0.0', npm: '>=8.0.0'}
 
+  webidl-conversions@7.0.0:
+    resolution: {integrity: sha512-VwddBukDzu71offAQR975unBIGqfKZpM+8ZX6ySk8nYhVoo5CYaZyzt3YBvYtRtO+aoGlqxPg/B87NGVZ/fu6g==}
+    engines: {node: '>=12'}
+
   webpack-virtual-modules@0.6.2:
     resolution: {integrity: sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ==}
+
+  whatwg-mimetype@3.0.0:
+    resolution: {integrity: sha512-nt+N2dzIutVRxARx1nghPKGv1xHikU7HKdfafKkLNLindmPU/ch3U31NOCGGA/dmPcmb1VlofO0vnKAcsm0o/Q==}
+    engines: {node: '>=12'}
 
   when-exit@2.1.5:
     resolution: {integrity: sha512-VGkKJ564kzt6Ms1dbgPP/yuIoQCrsFAnRbptpC5wOEsDaNsbCB2bnfnaA8i/vRs5tjUSEOtIuvl9/MyVsvQZCg==}
@@ -3975,14 +3993,14 @@ snapshots:
     dependencies:
       acorn: 8.16.0
 
-  '@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5)(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))':
+  '@sveltejs/vite-plugin-svelte@7.0.0(svelte@5.55.5)(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))':
     dependencies:
       deepmerge: 4.3.1
       magic-string: 0.30.21
       obug: 2.1.1
       svelte: 5.55.5
-      vite: 8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4)
-      vitefu: 1.1.3(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))
+      vite: 5.4.21(@types/node@22.19.17)(lightningcss@1.32.0)
+      vitefu: 1.1.3(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))
 
   '@testcontainers/postgresql@10.28.0':
     dependencies:
@@ -4110,9 +4128,9 @@ snapshots:
       '@types/filesystem': 0.0.36
       '@types/har-format': 1.2.16
 
-  '@wxt-dev/module-svelte@2.0.5(svelte@5.55.5)(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))(wxt@0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4))':
+  '@wxt-dev/module-svelte@2.0.5(svelte@5.55.5)(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))(wxt@0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4))':
     dependencies:
-      '@sveltejs/vite-plugin-svelte': 7.0.0(svelte@5.55.5)(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4))
+      '@sveltejs/vite-plugin-svelte': 7.0.0(svelte@5.55.5)(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))
       svelte: 5.55.5
       wxt: 0.20.25(@types/node@22.19.17)(jiti@2.6.1)(rollup@4.60.2)(tsx@4.21.0)(yaml@2.8.4)
     transitivePeerDependencies:
@@ -4830,6 +4848,12 @@ snapshots:
   graceful-readlink@1.0.1: {}
 
   growly@1.3.0: {}
+
+  happy-dom@15.11.7:
+    dependencies:
+      entities: 4.5.0
+      webidl-conversions: 7.0.0
+      whatwg-mimetype: 3.0.0
 
   hono@4.12.16: {}
 
@@ -5996,11 +6020,11 @@ snapshots:
       tsx: 4.21.0
       yaml: 2.8.4
 
-  vitefu@1.1.3(vite@8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4)):
+  vitefu@1.1.3(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0)):
     optionalDependencies:
-      vite: 8.0.10(@types/node@22.19.17)(esbuild@0.27.7)(jiti@2.6.1)(tsx@4.21.0)(yaml@2.8.4)
+      vite: 5.4.21(@types/node@22.19.17)(lightningcss@1.32.0)
 
-  vitest@2.1.9(@types/node@22.19.17)(lightningcss@1.32.0):
+  vitest@2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0):
     dependencies:
       '@vitest/expect': 2.1.9
       '@vitest/mocker': 2.1.9(vite@5.4.21(@types/node@22.19.17)(lightningcss@1.32.0))
@@ -6024,6 +6048,7 @@ snapshots:
       why-is-node-running: 2.3.0
     optionalDependencies:
       '@types/node': 22.19.17
+      happy-dom: 15.11.7
     transitivePeerDependencies:
       - less
       - lightningcss
@@ -6065,7 +6090,11 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  webidl-conversions@7.0.0: {}
+
   webpack-virtual-modules@0.6.2: {}
+
+  whatwg-mimetype@3.0.0: {}
 
   when-exit@2.1.5: {}
 

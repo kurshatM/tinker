@@ -1,22 +1,61 @@
 // HoverMorphController — default IHoverMorph. Owns one absolutely-positioned
-// element used as the magenta border, animates its translate+width+height to
-// the new target on every onmousemove (rAF-throttled). The
-// `packages/vendor/hover-morph/` slot may replace this whole class.
+// border element repositioned on every hover via direct style writes (no
+// transition). The MIT seam at `packages/vendor/hover-morph/` replaces this
+// with a smooth-morph upstream implementation.
 
 import type { HoverTarget, IHoverMorph } from "@tinker/core";
 
+const BORDER_COLOR = "#E91E8F";
+const BORDER_WIDTH_PX = 2;
+const BORDER_NODE_ATTR = "data-tinker-hover-morph";
+
 export class HoverMorphController implements IHoverMorph {
-  attach(_host: HTMLElement | ShadowRoot): void {
-    // TODO: create and append the border element with `transition: transform
-    // var(--hover-morph-ms) var(--hover-morph-ease)`.
+  private border: HTMLDivElement | null = null;
+
+  attach(host: HTMLElement | ShadowRoot): void {
+    this.detach();
+    const div = document.createElement("div");
+    div.setAttribute(BORDER_NODE_ATTR, "true");
+    div.style.cssText = [
+      "position: absolute",
+      "pointer-events: none",
+      "box-sizing: border-box",
+      `border: ${BORDER_WIDTH_PX}px solid ${BORDER_COLOR}`,
+      "left: 0",
+      "top: 0",
+      "width: 0",
+      "height: 0",
+      "visibility: hidden",
+    ].join(";");
+    host.appendChild(div);
+    this.border = div;
   }
 
-  setTarget(_target: HoverTarget | null): void {
-    // TODO: translate(rect.x, rect.y); width=rect.width; height=rect.height.
-    // null -> visibility:hidden.
+  setTarget(target: HoverTarget | null): void {
+    // MIT Licensed code should be implemented here.
+    // Smooth border-morph between hover targets (translate + size animation).
+    // Receives: HoverTarget | null. Returns: void. Side effect: applies a
+    // CSS transition on transform/width/height to smoothly tween from the
+    // previous rect to the new rect over var(--hover-morph-ms) using
+    // var(--hover-morph-ease). The placeholder below performs an instant
+    // snap.
+    if (!this.border) return;
+    if (!target) {
+      this.border.style.visibility = "hidden";
+      return;
+    }
+    const { rect } = target;
+    this.border.style.visibility = "visible";
+    this.border.style.left = `${rect.x}px`;
+    this.border.style.top = `${rect.y}px`;
+    this.border.style.width = `${rect.width}px`;
+    this.border.style.height = `${rect.height}px`;
   }
 
   detach(): void {
-    // TODO: remove the border element.
+    if (this.border) {
+      this.border.remove();
+      this.border = null;
+    }
   }
 }

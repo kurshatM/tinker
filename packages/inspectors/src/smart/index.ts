@@ -1,0 +1,11 @@
+export { SmartInspector } from "./SmartInspector.js";
+export type { SmartInspectorDeps } from "./SmartInspector.js";
+export { ElementClassifier } from "./ElementClassifier.js";
+export type { ElementClassifierDeps } from "./ElementClassifier.js";
+export { Highlighter, darkenForDepth } from "./Highlighter.js";
+export type { HighlighterDeps } from "./Highlighter.js";
+export { HoverMorphController } from "./HoverMorphController.js";
+export { ElementScreenshotter } from "./ElementScreenshotter.js";
+export type { ElementScreenshotterDeps } from "./ElementScreenshotter.js";
+export { groupAncestor } from "./group-mode.js";
+export { serializeDom, selectorFor } from "./serialize-dom.js";

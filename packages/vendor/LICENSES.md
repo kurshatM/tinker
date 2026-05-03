@@ -6,7 +6,7 @@ Every entry in `packages/vendor/*` is third-party MIT-licensed code pasted into 
 |---|---|---|---|---|
 | `hover-morph` | _TBD_ | _TBD_ | MIT | ❌ pending |
 | `element-highlighter` | _TBD_ | _TBD_ | MIT | ❌ pending |
-| `prompt-overlay` | _TBD_ | _TBD_ | MIT | ❌ pending |
+| `editor-panel` | _TBD_ | _TBD_ | MIT | ❌ pending |
 
 ## Adding a new slot
 

@@ -57,7 +57,7 @@ tinker-v2/
 │  ├─ core/               # Pure TS: protocol types, parsers, IModelClient/IModelRouter, IModStore, etc.
 │  ├─ ui/                 # Svelte components, design tokens (vermillion #D44B2C, paper #FAF8F5, Newsreader, sprocket-rod, scroll-unroll, forge hammer)
 │  ├─ inspectors/         # AiInspector + SmartInspector implementations of `Inspector`
-│  ├─ vendor/             # MIT vendor slots (hover-morph, element-highlighter, prompt-overlay, …) + LICENSES.md registry
+│  ├─ vendor/             # MIT vendor slots (hover-morph, element-highlighter, editor-panel, …) + LICENSES.md registry
 │  └─ workers/            # dom-analysis.worker.ts, screenshot-postprocess.worker.ts, comlink RPC types
 ├─ ARCHITECTURE.md
 ├─ MIGRATION.md
@@ -132,7 +132,8 @@ These are the seams that will exist as `interface I…` files with stub implemen
 - `IElementClassifier` — Smart Inspect's symbol-vs-text-vs-nested classifier.
 - `IHighlighter` — paints the green/purple overlay with nesting shades.
 - `IHoverMorph` — drives the magenta border morph between hovered elements (vendored).
-- `IPromptOverlay` — anchored prompt popup (vendored).
+- `IEditorPanel` — side editor panel with screenshot canvas, paint tools, and screenshot-to-code translation (vendored).
+- `IElementScreenshotter` — element-level screenshot capture for the editor panel.
 - `IInspector` — common surface implemented by both `AiInspector` and `SmartInspector` so they're swappable.
 - `IInjector` — the existing `injectMod` / `removeMod` pair, made testable.
 - `IPersistence` — the existing on-page-load mod loader, made injector-agnostic.

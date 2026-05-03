@@ -9,13 +9,13 @@
 // blocks user input. Per STACK.md §10 Q5 default: always-worker.
 
 import * as Comlink from "comlink";
+import { classifyJson } from "./dom-classify/classify.js";
 import { buildSnapshot } from "./dom-snapshot/build-snapshot.js";
 import type { DomAnalysisRpc, SerializedDom } from "./rpc/comlink-types.js";
 
 const api: DomAnalysisRpc = {
-  async classify(_serializedDom: string) {
-    // TODO: Smart Inspect deferred — fill once SmartInspector is wired.
-    return [];
+  async classify(serializedDom: string) {
+    return classifyJson(serializedDom);
   },
   async buildSnapshot(serialized: SerializedDom) {
     return buildSnapshot(serialized);

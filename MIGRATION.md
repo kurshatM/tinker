@@ -68,7 +68,7 @@ These are direct ports — old logic, new shape. Do them first; they unblock the
 
 ## 3. What stays parked for a later milestone
 
-- **Smart Inspect** — feature is fully scaffolded (`SmartInspector`, `IElementClassifier`, `IHighlighter`, `IHoverMorph`, `IPromptOverlay`, vendor slots). No behavior; fill once the AI flow is fully ported and stable.
+- **Smart Inspect** — feature is fully scaffolded (`SmartInspector`, `IElementClassifier`, `IHighlighter`, `IHoverMorph`, `IEditorPanel`, `IElementScreenshotter`, vendor slots). No behavior; fill once the AI flow is fully ported and stable.
 - **Backend proxy mode** — `BackendProxyClient` exists but `apps/server` only wires `/health`. Wire `/v1/complete` and a token boundary before flipping `wireBackground({ modelTransport: "proxy" })`.
 - **Marketplace** — `shared_mods` table exists with id+timestamps only. Wait until owned-mod sync (`mods` + `mod_versions`) is shipped.
 - **Auth** — `IAuthProvider` is a placeholder; pick a provider before adding routes.
@@ -145,7 +145,7 @@ Run the v1 acceptance scenarios: prompt → generate → confirm; queue; retry-w
 
 ### Step 15 — Smart Inspect (NEW feature)
 
-Vendor the three slots (`hover-morph`, `element-highlighter`, `prompt-overlay`) — paste upstream MIT code into each `impl.ts`, copy the LICENSE, update `LICENSES.md`. Then implement `ElementClassifier` + the smart-inspector wiring in `wireContent`. Add a popup toggle to activate/deactivate via `ContentActions.{Activate,Deactivate}SmartInspect`.
+Vendor the three slots (`hover-morph`, `element-highlighter`, `editor-panel`) — paste upstream MIT code into each `impl.ts`, copy the LICENSE, update `LICENSES.md`. The `ElementClassifier`, hover-morph placeholder, highlighter placeholder, `ElementScreenshotter`, editor-panel placeholder, and the popup toggle are all wired in this layer; vendor work upgrades visuals only. The full feature reference lives at `packages/inspectors/src/smart/SMART_INSPECT.md`.
 
 ### Step 16 — Cut over
 

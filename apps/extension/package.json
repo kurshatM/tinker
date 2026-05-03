@@ -19,9 +19,9 @@
     "@tinker/core": "workspace:*",
     "@tinker/inspectors": "workspace:*",
     "@tinker/ui": "workspace:*",
+    "@tinker/vendor-editor-panel": "workspace:*",
     "@tinker/vendor-element-highlighter": "workspace:*",
     "@tinker/vendor-hover-morph": "workspace:*",
-    "@tinker/vendor-prompt-overlay": "workspace:*",
     "@tinker/workers": "workspace:*",
     "comlink": "^4.4.0",
     "svelte": "^5.0.0"

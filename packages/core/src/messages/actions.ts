@@ -33,6 +33,7 @@ export const BackgroundActions = {
   RetryWithFeedback: "retryWithFeedback",
   CancelJob: "cancelJob",
   TestApiKey: "testApiKey",
+  CaptureVisibleTab: "captureVisibleTab",
 } as const;
 
 export const QueueActions = {

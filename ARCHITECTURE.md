@@ -101,11 +101,12 @@ tinker-v2/
 │  │     │  ├─ IModelClient.ts
 │  │     │  ├─ IModelRouter.ts
 │  │     │  ├─ IScreenshotter.ts
+│  │     │  ├─ IElementScreenshotter.ts
 │  │     │  ├─ IDomScanner.ts
 │  │     │  ├─ IElementClassifier.ts
 │  │     │  ├─ IHighlighter.ts
 │  │     │  ├─ IHoverMorph.ts
-│  │     │  ├─ IPromptOverlay.ts
+│  │     │  ├─ IEditorPanel.ts
 │  │     │  ├─ IInspector.ts
 │  │     │  ├─ IInjector.ts
 │  │     │  ├─ IModStore.ts
@@ -156,12 +157,16 @@ tinker-v2/
 │  │        ├─ SmartInspector.ts              # NEW manual mode
 │  │        ├─ ElementClassifier.ts           # IElementClassifier (worker-backed)
 │  │        ├─ Highlighter.ts                 # IHighlighter default fallback
-│  │        └─ HoverMorphController.ts        # IHoverMorph default fallback
+│  │        ├─ HoverMorphController.ts        # IHoverMorph default fallback
+│  │        ├─ ElementScreenshotter.ts        # IElementScreenshotter (bg-bus + worker crop)
+│  │        ├─ serialize-dom.ts               # main-thread DOM walker for the worker classifier
+│  │        ├─ group-mode.ts                  # card-ancestor heuristic for hover targeting
+│  │        └─ SMART_INSPECT.md               # feature documentation + self-review scores
 │  ├─ vendor/                                 # MIT vendor slots + LICENSES.md registry
 │  │  ├─ LICENSES.md
 │  │  ├─ hover-morph/{package.json,index.ts,interface.ts,impl.ts,README.md,LICENSE}
 │  │  ├─ element-highlighter/{…}
-│  │  └─ prompt-overlay/{…}
+│  │  └─ editor-panel/{…}
 │  └─ workers/                                # @tinker/workers — off-main-thread RPC
 │     └─ src/
 │        ├─ rpc/{comlink-types.ts,wrap-worker.ts}
@@ -218,7 +223,7 @@ tinker-v2/
        │   ─ SmartInspector(ElementClassifier,        │
        │       Highlighter | element-highlighter,     │
        │       HoverMorphController | hover-morph,    │
-       │       prompt-overlay)                        │
+       │       editor-panel, ElementScreenshotter)    │
        │   ─ Overlay shadow host (closed/prod, open/dev) │
        │       ↳ ConfirmToast, FixingSpinner, smart   │
        │         inspect overlay nodes                │
@@ -269,6 +274,7 @@ Each entry below points at where the interface lives, what implements it today, 
 | `IPersistence` | `core/ports/IPersistence.ts` | `ReinjectOnLoad` | `wireContent` |
 | `IDiagnostics` | `core/ports/IDiagnostics.ts` | `DomDiagnostics` | `wireContent` |
 | `IScreenshotter` | `core/ports/IScreenshotter.ts` | `TabsCaptureScreenshotter` | `wireBackground` |
+| `IElementScreenshotter` | `core/ports/IElementScreenshotter.ts` | `ElementScreenshotter` (in `packages/inspectors/src/smart/`) — orchestrates `BackgroundActions.CaptureVisibleTab` + screenshot worker crop | `wireContent` |
 | `IJobStore` | `core/ports/IJobStore.ts` | `InMemoryJobStore` (write-through to storage) | `wireBackground` |
 | `IJobQueue` | `core/ports/IJobQueue.ts` | `InMemoryJobQueue` (write-through to storage) | `wireBackground` |
 | `IKeepalive` | `core/ports/IKeepalive.ts` | `PortKeepalive` (no-op effective on MV2) | `wireBackground` |
@@ -278,7 +284,7 @@ Each entry below points at where the interface lives, what implements it today, 
 | `IElementClassifier` | `core/ports/IElementClassifier.ts` | `ElementClassifier` (worker-backed) | `wireContent` |
 | `IHighlighter` | `core/ports/IHighlighter.ts` | in-tree `Highlighter` **·** vendor `@tinker/vendor-element-highlighter` | `wireContent` (toggled by `preferVendorSlots`) |
 | `IHoverMorph` | `core/ports/IHoverMorph.ts` | in-tree `HoverMorphController` **·** vendor `@tinker/vendor-hover-morph` | `wireContent` |
-| `IPromptOverlay` | `core/ports/IPromptOverlay.ts` | vendor `@tinker/vendor-prompt-overlay` (no in-tree fallback) | `wireContent` |
+| `IEditorPanel` | `core/ports/IEditorPanel.ts` | placeholder via `@tinker/vendor-editor-panel` (`createEditorPanelPlaceholder`); the MIT screenshot-to-code source replaces `createEditorPanel` | `wireContent` |
 | `IDomScanner` | `core/ports/IDomScanner.ts` | _to be added_ — pairs with `dom-analysis.worker.ts buildSnapshot` | `wireContent` |
 | `IAuthProvider` | `core/ports/IAuthProvider.ts` | _placeholder; no concrete impl_ | `apps/server` later |
 
@@ -290,7 +296,7 @@ Each entry below points at where the interface lives, what implements it today, 
 
 - `packages/vendor/hover-morph/` — `IHoverMorph`.
 - `packages/vendor/element-highlighter/` — `IHighlighter`.
-- `packages/vendor/prompt-overlay/` — `IPromptOverlay`.
+- `packages/vendor/editor-panel/` — `IEditorPanel`.
 
 Every slot ships `interface.ts` (the contract), `impl.ts` (the paste target), `README.md` (the contract description and license checklist), `LICENSE` (placeholder for upstream MIT text), and a `package.json` so consumers depend on it by name. `packages/vendor/LICENSES.md` is the registry — add a row when a slot is filled.
 

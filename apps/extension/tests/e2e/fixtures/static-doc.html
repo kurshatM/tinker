@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Smart Inspect Fixture — Static Doc</title>
+  <style>
+    body { margin: 0; padding: 24px; font-family: sans-serif; background: #1f1f24; color: #fff; }
+    .card { padding: 24px; background: #2e2e36; border-radius: 8px; margin-bottom: 16px; }
+    .card-title { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+    .card-title svg { width: 24px; height: 24px; color: currentColor; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    button { padding: 8px 12px; border-radius: 4px; border: 1px solid #888; background: #444; color: #fff; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header class="card" id="hero">
+    <div class="card-title">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="10"/></svg>
+      <h1>Smart Inspect Demo</h1>
+    </div>
+    <p>This page is a deterministic fixture for the Smart Inspect E2E test.</p>
+  </header>
+  <section class="grid">
+    <article class="card" id="item-one">
+      <h2>Item One</h2>
+      <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit.</p>
+      <button>Primary action</button>
+    </article>
+    <article class="card" id="item-two">
+      <h2>Item Two</h2>
+      <p>Sed do eiusmod tempor incididunt ut labore.</p>
+      <button>Secondary action</button>
+    </article>
+  </section>
+</body>
+</html>

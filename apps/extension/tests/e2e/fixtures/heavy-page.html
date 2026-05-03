@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Smart Inspect Fixture — Heavy Page</title>
+  <style>
+    body { margin: 0; padding: 12px; font-family: sans-serif; }
+    .row { display: flex; gap: 4px; flex-wrap: wrap; }
+    .cell { padding: 6px 10px; background: #eef; border-radius: 3px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Heavy Page (~2000 elements)</h1>
+  <div id="root" class="row"></div>
+  <script>
+    const root = document.getElementById("root");
+    for (let i = 0; i < 2000; i++) {
+      const cell = document.createElement("span");
+      cell.className = "cell";
+      cell.textContent = `Item ${i}`;
+      root.appendChild(cell);
+    }
+  </script>
+</body>
+</html>

@@ -6,6 +6,7 @@ export type { IBrowserAdapter, PortLike, StorageArea } from "./IBrowserAdapter.j
 export type { IModelClient, CompleteOptions, ContentBlock } from "./IModelClient.js";
 export type { IModelRouter } from "./IModelRouter.js";
 export type { IScreenshotter } from "./IScreenshotter.js";
+export type { IElementScreenshotter } from "./IElementScreenshotter.js";
 export type { IDomScanner, DomSnapshot } from "./IDomScanner.js";
 export type {
   IElementClassifier,
@@ -14,11 +15,7 @@ export type {
 } from "./IElementClassifier.js";
 export type { IHighlighter } from "./IHighlighter.js";
 export type { IHoverMorph, HoverTarget } from "./IHoverMorph.js";
-export type {
-  IPromptOverlay,
-  PromptOverlayAnchor,
-  PromptOverlaySubmit,
-} from "./IPromptOverlay.js";
+export type { IEditorPanel } from "./IEditorPanel.js";
 export type { IInspector, InspectorActivationContext } from "./IInspector.js";
 export type { IInjector } from "./IInjector.js";
 export type { IModStore } from "./IModStore.js";

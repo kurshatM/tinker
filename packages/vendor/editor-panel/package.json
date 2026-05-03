@@ -1,8 +1,8 @@
 {
-  "name": "@tinker/vendor-prompt-overlay",
+  "name": "@tinker/vendor-editor-panel",
   "version": "0.0.0",
   "private": true,
-  "description": "Vendor slot for the anchored prompt popup that appears when a user clicks an element in Smart Inspect.",
+  "description": "Vendor slot for the side editor panel: screenshot canvas + paint tools (brush, eraser, fill, line, crop) + 16-color palette + screenshot-to-code translation. Pasted from an MIT-licensed screenshot-to-code repo.",
   "type": "module",
   "exports": { ".": "./index.ts" },
   "scripts": {

@@ -14,6 +14,7 @@
 <script lang="ts">
   import {
     BackgroundActions,
+    ContentActions,
     QueueActions,
     type InspectorMode,
     type JobStatusSnapshot,
@@ -50,6 +51,7 @@
   let mods = $state<ModRecord[]>([]);
   let queue = $state<QueueEntry[]>([]);
   let queuedHintVisible = $state(false);
+  let smartActive = $state(false);
 
   let currentTab: { id: number; url: string } | null = null;
   let currentHostname = "";
@@ -337,6 +339,21 @@
     await refreshMods();
   }
 
+  async function toggleSmartInspect() {
+    if (!currentTab) return;
+    if (smartActive) {
+      await wiring.browserAdapter.sendToTab(currentTab.id, {
+        action: ContentActions.DeactivateSmartInspect,
+      });
+      smartActive = false;
+    } else {
+      await wiring.browserAdapter.sendToTab(currentTab.id, {
+        action: ContentActions.ActivateSmartInspect,
+      });
+      smartActive = true;
+    }
+  }
+
   function clickRetry() {
     if (!lastPrompt || retryCountdown > 0) return;
     prompt = lastPrompt;
@@ -540,6 +557,30 @@
   }
 </script>
 
+<style>
+  .smart-inspect-btn {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+    padding: 8px 12px;
+    font-family: var(--font-serif, serif);
+    font-size: 13px;
+    color: var(--vermillion, #cc4d2a);
+    background: var(--scroll-paper, #fbf3e4);
+    border: 1px solid var(--vermillion, #cc4d2a);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .smart-inspect-btn:hover {
+    background: var(--vermillion, #cc4d2a);
+    color: var(--scroll-paper, #fbf3e4);
+  }
+  .smart-inspect-btn.active {
+    background: var(--vermillion, #cc4d2a);
+    color: var(--scroll-paper, #fbf3e4);
+  }
+</style>
+
 <div bind:this={scrollContainer} class="scroll-container" id="scroll-container">
   <div class="scroll-rod rod-left">
     <div class="rod-cap"></div>
@@ -664,6 +705,15 @@
                 {/each}
                 <div bind:this={modeLineEl} class="mode-line"></div>
               </div>
+
+              <button
+                type="button"
+                class="smart-inspect-btn"
+                class:active={smartActive}
+                onclick={() => void toggleSmartInspect()}
+              >
+                {smartActive ? "Stop Smart Inspect" : "Smart Inspect"}
+              </button>
 
               {#if errorMessage}
                 <div class="error-msg">{errorMessage}</div>

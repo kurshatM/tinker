@@ -4,5 +4,6 @@ export type {
   SerializedDom,
   SerializedImage,
   SerializedContentNode,
+  SerializedClassifyNode,
 } from "./comlink-types.js";
 export { wrapWorker } from "./wrap-worker.js";

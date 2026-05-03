@@ -1,8 +1,10 @@
 // Content-script composition root.
 // Wires the content-side graph: BrowserAdapter -> MessageBus, Injector,
-// ModStore, Persistence, Diagnostics, ToastHost, KeepalivePort, then
-// registers the message router. Smart Inspect wiring stays a stub-skeleton
-// per the user's deferral.
+// ModStore, Persistence, Diagnostics, ToastHost, KeepalivePort, Smart
+// Inspect, then registers the message router. The Smart Inspect graph is
+// wired with concrete adapters and an editor-panel placeholder; the
+// vendored MIT panel replaces only the placeholder factory in
+// `packages/vendor/editor-panel/`.
 
 import {
   DomDiagnostics,
@@ -19,10 +21,18 @@ import {
 } from "@tinker/core";
 import {
   ElementClassifier,
+  ElementScreenshotter,
   Highlighter,
   HoverMorphController,
   SmartInspector,
+  serializeDom,
 } from "@tinker/inspectors";
+import { createEditorPanelPlaceholder } from "@tinker/vendor-editor-panel";
+import {
+  type DomAnalysisRpc,
+  type ScreenshotPostprocessRpc,
+  wrapWorker,
+} from "@tinker/workers";
 import { createContentKeepalivePort } from "../content/keepalive-port.js";
 import { registerContentHandlers } from "../content/message-handlers.js";
 import { createOverlayHost } from "../content/overlay-host.js";
@@ -63,25 +73,37 @@ export function wireContent(opts: WireContentOptions): ContentWiring {
   });
   const diagnostics = new DomDiagnostics({ getCapturedErrors: () => capturedErrors });
 
-  // Smart Inspect skeleton — bodies are stubs (deferred per user). The object
-  // graph is still wired so the message router can call activate/deactivate
-  // without crashing; the stubs are no-ops.
   const overlayHost = createOverlayHost();
+
+  const domAnalysisWorker = new Worker(
+    new URL("@tinker/workers/dom-analysis.worker", import.meta.url),
+    { type: "module" },
+  );
+  const domAnalysis = wrapWorker<DomAnalysisRpc>(domAnalysisWorker);
+
+  const screenshotWorker = new Worker(
+    new URL("@tinker/workers/screenshot-postprocess.worker", import.meta.url),
+    { type: "module" },
+  );
+  const screenshotPostprocess = wrapWorker<ScreenshotPostprocessRpc>(screenshotWorker);
+
   const classifier = new ElementClassifier({
-    classifyRemote: async () => [],
-    serialize: () => "",
+    classifyRemote: (serialized) => domAnalysis.rpc.classify(serialized),
+    serialize: serializeDom,
   });
   const highlighter = new Highlighter({ host: overlayHost.root });
   const hoverMorph = new HoverMorphController();
+  const editorPanel = createEditorPanelPlaceholder(overlayHost.root);
+  const elementScreenshotter = new ElementScreenshotter({
+    bus,
+    cropRemote: (args) => screenshotPostprocess.rpc.crop(args),
+  });
   const smartInspector = new SmartInspector({
     classifier,
     highlighter,
     hoverMorph,
-    promptOverlay: {
-      open: () => undefined,
-      close: () => undefined,
-      onSubmit: () => undefined,
-    },
+    editorPanel,
+    elementScreenshotter,
     injector,
     modStore,
     getOverlayHost: () => overlayHost.root,

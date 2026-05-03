@@ -43,11 +43,37 @@ export interface SerializedContentNode {
   children: SerializedContentNode[];
 }
 
+/**
+ * Per-element payload sent from the main thread to the analysis worker for
+ * Smart Inspect classification. The main thread is the only place that can
+ * read a live `Element`; the worker walks the serialized tree off-thread.
+ *
+ * `directText` is the immediate (not descendant) trimmed text content; the
+ * worker uses it to detect text-bearing leaves and icon-font glyphs.
+ *
+ * `selector` is a stable selector path the worker echoes back so the
+ * main-thread highlighter can bind classifications to live elements.
+ */
+export interface SerializedClassifyNode {
+  tag: string;
+  id: string;
+  classes: string[];
+  directText: string;
+  rect: { x: number; y: number; width: number; height: number };
+  /** Set on `<img>` only. */
+  naturalWidth?: number;
+  naturalHeight?: number;
+  selector: string;
+  children: SerializedClassifyNode[];
+}
+
 /** Surface exposed by `dom-analysis.worker.ts` via Comlink. */
 export interface DomAnalysisRpc {
   /**
-   * Walk a serialized DOM tree and return tinted-overlay classifications.
-   * Stays a stub until Smart Inspect ships.
+   * Walk a serialized DOM tree (JSON-encoded `SerializedClassifyNode`) and
+   * return one `ClassifiedElement` per node. Categories are
+   * `symbol | text | neutral`; nesting depth counts same-category ancestors
+   * (capped — see `MAX_TINT_DEPTH` in the impl).
    */
   classify(serializedDom: string): Promise<ClassifiedElement[]>;
 

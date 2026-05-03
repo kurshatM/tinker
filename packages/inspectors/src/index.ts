@@ -7,7 +7,20 @@ export { VerifiedMode } from "./ai/modes/VerifiedMode.js";
 export { PerfectedMode } from "./ai/modes/PerfectedMode.js";
 export type { Mode } from "./ai/modes/Mode.js";
 
-export { SmartInspector } from "./smart/SmartInspector.js";
-export { ElementClassifier } from "./smart/ElementClassifier.js";
-export { Highlighter } from "./smart/Highlighter.js";
-export { HoverMorphController } from "./smart/HoverMorphController.js";
+export {
+  SmartInspector,
+  ElementClassifier,
+  Highlighter,
+  darkenForDepth,
+  HoverMorphController,
+  ElementScreenshotter,
+  groupAncestor,
+  serializeDom,
+  selectorFor,
+} from "./smart/index.js";
+export type {
+  SmartInspectorDeps,
+  ElementClassifierDeps,
+  HighlighterDeps,
+  ElementScreenshotterDeps,
+} from "./smart/index.js";

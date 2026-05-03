@@ -139,6 +139,7 @@ export function wireBackground(opts: WireBackgroundOptions): BackgroundWiring {
     client,
     aiInspector,
     feedbackLoop,
+    screenshotter,
   });
 
   return {

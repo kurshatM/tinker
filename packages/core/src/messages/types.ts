@@ -22,6 +22,28 @@ export interface ModifiedElement {
   styles: string;
 }
 
+/**
+ * Identifier for a live element that an inspector tool is acting on. The
+ * selector is what gets persisted; the rect is what UI components use to
+ * place panels, anchors, or borders.
+ */
+export interface ElementHandle {
+  selector: string;
+  rect: BoundingRect;
+}
+
+/**
+ * A mutation an editor surface emits back to the inspector. The inspector
+ * decides whether to apply it (via IInjector) and persist it (via IModStore).
+ * Either field may be empty to support edit emissions that affect only one of
+ * style or behavior.
+ */
+export interface CssJsEdit {
+  selector: string;
+  css?: string;
+  js?: string;
+}
+
 export interface DiagnosticsSnapshot {
   brokenImages: number;
   totalImages: number;
@@ -110,6 +132,10 @@ export interface MessageMap {
   [BackgroundActions.TestApiKey]: {
     request: { key: string };
     response: { ok: true } | { ok: false; error: string };
+  };
+  [BackgroundActions.CaptureVisibleTab]: {
+    request: {};
+    response: { dataUrl: string } | { error: string };
   };
 
   // ---- Queue actions ----

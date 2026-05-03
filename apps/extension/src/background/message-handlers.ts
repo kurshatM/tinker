@@ -13,6 +13,7 @@ import {
   type IMessageBus,
   type IModelClient,
   type IModStore,
+  type IScreenshotter,
   type ModRecord,
 } from "@tinker/core";
 import type { FeedbackLoopRunner } from "./feedback-loop.js";
@@ -25,10 +26,12 @@ export interface RegisterBackgroundHandlersDeps {
   client: IModelClient;
   aiInspector: IInspector;
   feedbackLoop: FeedbackLoopRunner;
+  /** Used by Smart Inspect's element screenshot pipeline (content asks, bg captures). */
+  screenshotter: IScreenshotter;
 }
 
 export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps): void {
-  const { bus, jobStore, queue, modStore, client, aiInspector, feedbackLoop } = deps;
+  const { bus, jobStore, queue, modStore, client, aiInspector, feedbackLoop, screenshotter } = deps;
 
   bus.on(BackgroundActions.StartJob, async (req) => {
     // Fire-and-forget activation; the popup polls GetJobStatus for progress.
@@ -161,6 +164,16 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
   });
 
   bus.on(BackgroundActions.TestApiKey, (req) => client.testApiKey(req.key));
+
+  bus.on(BackgroundActions.CaptureVisibleTab, async () => {
+    try {
+      const dataUrl = await screenshotter.captureVisible();
+      return { dataUrl };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "captureVisibleTab failed";
+      return { error: message };
+    }
+  });
 
   bus.on(BackgroundActions.Generate, async (_req) => {
     // Legacy synchronous-generate path is no longer in active use; keep a

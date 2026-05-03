@@ -47,7 +47,7 @@ Drive these on Chrome MV3 first, then Firefox MV2. Mark each ✅ as you confirm.
 
 ## Known limitations (intentional, deferred)
 
-- **Smart Inspect** is skeleton-only. The popup has no toggle for it yet, and the manual element-overlay flow is not active. Vendor slots in `packages/vendor/{hover-morph,element-highlighter,prompt-overlay}/` remain placeholder; fill them with MIT code to activate.
+- **Smart Inspect** is now wired end-to-end with placeholders. The popup has a toggle, the overlay paints classified tints, hover repositions the magenta border, click captures a screenshot and opens the editor-panel placeholder. Vendor slots in `packages/vendor/{hover-morph,element-highlighter,editor-panel}/` remain placeholder; replace `createEditorPanel`, the morph animation, and the highlighter rendering with MIT code to upgrade visuals.
 - **Backend (`apps/server`)** ships only `/health`. `BackendProxyClient` rejects with `BackendProxyClientNotConfiguredError` until `/v1/complete` lands. Direct mode (browser → api.anthropic.com) is the default.
 - **Playwright E2E** scaffolded at `apps/extension/playwright.config.ts` but no tests authored yet.
 
