@@ -626,11 +626,7 @@
     {:else}
       <div class="app-frame">
         <div class="paper-content">
-          {#if scope === "domain"}
-            <div class="domain-badge">Applies to entire domain</div>
-          {/if}
-
-          <div class="scope-bar">
+<div class="scope-bar">
             <div bind:this={scopeSelectEl} class="scope-select">
               <a
                 href="#"
