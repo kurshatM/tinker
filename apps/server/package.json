@@ -2,20 +2,22 @@
   "name": "@tinker/server",
   "version": "0.0.0",
   "private": true,
-  "description": "Hono + Drizzle + Postgres backend. Future home of model proxy, mod marketplace, and api_usage logging. Today: only /health is wired.",
+  "description": "Hono + Drizzle + Postgres backend. Serves the Tinker Checker API (/v1: evaluate, evaluations, cases, policy, status) and /health.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
-    "build": "tsc -p tsconfig.json",
-    "start": "node dist/index.js",
+    "build": "esbuild src/index.ts --bundle --platform=node --target=node20 --format=esm --outfile=dist/server.mjs --external:pg-native --external:pg-cloudflare --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
+    "start": "node dist/server.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:migrate:app": "tsx src/db/migrate-cli.ts",
     "db:studio": "drizzle-kit studio"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.0",
+    "@tinker/checker": "workspace:*",
     "@tinker/core": "workspace:*",
     "drizzle-orm": "^0.36.0",
     "hono": "^4.6.0",
@@ -27,6 +29,7 @@
     "@types/node": "^22.0.0",
     "@types/pg": "^8.11.0",
     "drizzle-kit": "^0.28.0",
+    "esbuild": "^0.27.0",
     "tsx": "^4.19.0",
     "typescript": "^5.6.0",
     "vitest": "^2.1.0"

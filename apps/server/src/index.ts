@@ -1,15 +1,56 @@
 // Server entrypoint. Hono app + Node listener.
-// Routes are intentionally minimal — only /health is wired today, per the
-// brief ("Don't implement any routes — just a routes/ folder with a health.ts
-// stub and an index.ts that wires Hono.").
+// Routes: /health (open), and the Tinker Checker routes under /v1 (FP3), which
+// all require Authorization: Bearer <CHECKER_API_TOKEN>.
 
+import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { type TokenConfig, readTokenConfig, requireBearerToken } from "./checker/auth.js";
+import type { CheckerRouteDeps } from "./routes/checker.js";
+import { checkerRoutes } from "./routes/checker.js";
 import { health } from "./routes/health.js";
 
-export function createApp(): Hono {
+export interface AppDeps {
+  /** Checker wiring; defaults to env-based production wiring. */
+  checker?: CheckerRouteDeps;
+  /** Extra allowed CORS origins (exact match). Extension origins are always allowed. */
+  corsOrigins?: string[];
+  /** Shared bearer token for /v1; defaults to CHECKER_API_TOKEN. */
+  apiToken?: string | null;
+}
+
+const EXTENSION_ORIGIN = /^(chrome-extension|moz-extension|safari-web-extension):\/\/[a-z0-9-]+$/i;
+
+export async function createApp(deps: AppDeps = {}): Promise<Hono> {
   const app = new Hono();
+  const extraOrigins =
+    deps.corsOrigins ??
+    (process.env.CORS_ORIGINS ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  app.use(
+    "*",
+    cors({
+      origin: (origin) =>
+        EXTENSION_ORIGIN.test(origin) || extraOrigins.includes(origin) ? origin : null,
+      allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+      allowHeaders: ["Content-Type", "Authorization"],
+      maxAge: 600,
+    }),
+  );
   app.route("/health", health);
+  const token: TokenConfig = readTokenConfig(
+    deps.apiToken !== undefined ? deps.apiToken : process.env.CHECKER_API_TOKEN,
+  );
+  app.use("/v1/*", requireBearerToken(token));
+  const checker = deps.checker ?? (await import("./checker/wiring.js")).defaultCheckerDeps();
+  app.route("/v1", checkerRoutes(checker));
+  app.onError((err, c) => {
+    console.error(err);
+    return c.json({ error: "Internal server error", detail: err.message }, 500);
+  });
   // TODO: app.route("/v1/complete", complete);   // BackendProxyClient target.
   // TODO: app.route("/v1/mods",     mods);       // RemoteModStore target.
   // TODO: app.route("/v1/auth",     auth);       // when IAuthProvider lands.
@@ -17,10 +58,26 @@ export function createApp(): Hono {
   return app;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const app = createApp();
+export async function startServer(): Promise<void> {
+  if (existsSync(".env") && typeof process.loadEnvFile === "function") process.loadEnvFile(".env");
+  if (process.env.RUN_MIGRATIONS === "true") {
+    const { runMigrations } = await import("./db/migrate.js");
+    await runMigrations();
+  }
+  const token = readTokenConfig(process.env.CHECKER_API_TOKEN);
+  if (!token.ok) {
+    console.warn(`[checker] ${token.problem}: every /v1 route will answer 503 until it is set.`);
+  }
+  const app = await createApp();
   const port = Number(process.env.PORT ?? 3000);
-  serve({ fetch: app.fetch, port }, ({ port: p }) => {
+  serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "0.0.0.0" }, ({ port: p }) => {
     console.log(`@tinker/server listening on http://localhost:${p}`);
+  });
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer().catch((err) => {
+    console.error(err);
+    process.exit(1);
   });
 }

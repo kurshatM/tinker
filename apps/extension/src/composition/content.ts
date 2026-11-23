@@ -15,6 +15,7 @@ import {
   Mv3BrowserAdapter,
   ReinjectOnLoad,
   TypedMessageBus,
+  injectScriptTag,
   type IBrowserAdapter,
   type IInjector,
   type IInspector,
@@ -54,7 +55,13 @@ export function wireContent(opts: WireContentOptions): ContentWiring {
     opts.manifestVersion === 3 ? new Mv3BrowserAdapter() : new Mv2BrowserAdapter();
 
   const bus = new TypedMessageBus({ browserAdapter, logTag: "content" });
-  const injector = new DomInjector();
+  // Store builds (`wxt zip`) never run model-generated JavaScript: AMO and the
+  // Chrome Web Store ban remote code. TINKER_STORE_BUILD is a build-time
+  // constant, so in a store build injectScriptTag is unreferenced and the
+  // bundler leaves the <script> path out of content.js entirely.
+  const injector = new DomInjector(
+    import.meta.env.TINKER_STORE_BUILD ? {} : { runScript: injectScriptTag },
+  );
   const modStore = new LocalStorageModStore({ browserAdapter });
   const persistence = new ReinjectOnLoad({
     modStore,

@@ -16,6 +16,7 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@tinker/checker": "workspace:*",
     "@tinker/core": "workspace:*",
     "@tinker/inspectors": "workspace:*",
     "@tinker/ui": "workspace:*",

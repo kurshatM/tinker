@@ -2,9 +2,10 @@
 // components mounted into the overlay shadow root.
 //
 // For Layer 8, we keep the toast rendering as a thin imperative shim that
-// matches v1's content/toast.js API surface. Layer 9 (UI ports) replaces the
-// imperative HTML strings with Svelte components mounted into the same
-// shadow root. The interface here doesn't change between the two passes.
+// matches v1's content/toast.js API surface. Layer 9 (UI ports) replaces it
+// with Svelte components mounted into the same shadow root. The interface
+// here doesn't change between the two passes. Nodes are built with
+// createElement/textContent, never innerHTML (AMO flags HTML strings).
 
 import { BackgroundActions, type IMessageBus } from "@tinker/core";
 
@@ -140,14 +141,25 @@ function createHost(root: ShadowRoot): HTMLElement {
   return host;
 }
 
-function buildScroll(innerHtml: string): string {
-  return `
-    <div class="pf-scroll">
-      <div class="pf-rod"></div>
-      <div class="pf-paper">${innerHtml}</div>
-      <div class="pf-rod"></div>
-    </div>
-  `;
+/** createElement with a class name and, optionally, text set via textContent. */
+function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className: string,
+  text?: string,
+): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+/** The scroll frame every toast sits in: rod, paper holding `content`, rod. */
+function buildScroll(...content: Node[]): HTMLElement {
+  const paper = el("div", "pf-paper");
+  paper.append(...content);
+  const scroll = el("div", "pf-scroll");
+  scroll.append(el("div", "pf-rod"), paper, el("div", "pf-rod"));
+  return scroll;
 }
 
 export function createToastHost(deps: ToastHostDeps) {
@@ -155,40 +167,38 @@ export function createToastHost(deps: ToastHostDeps) {
   return {
     showConfirm(_modId: string) {
       const host = createHost(root);
-      host.innerHTML = buildScroll(`
-        <div class="pf-question">Does this look right?</div>
-        <div class="pf-buttons">
-          <button class="pf-btn pf-btn-yes" title="Looks good">&#10003;</button>
-          <button class="pf-btn pf-btn-no" title="Needs changes">&#10007;</button>
-        </div>
-      `);
+      const yes = el("button", "pf-btn pf-btn-yes", "\u2713"); // ✓
+      yes.title = "Looks good";
+      const no = el("button", "pf-btn pf-btn-no", "\u2717"); // ✗
+      no.title = "Needs changes";
+      const buttons = el("div", "pf-buttons");
+      buttons.append(yes, no);
+      host.appendChild(buildScroll(el("div", "pf-question", "Does this look right?"), buttons));
 
-      const yes = host.querySelector(".pf-btn-yes");
-      const no = host.querySelector(".pf-btn-no");
-      yes?.addEventListener("click", () => {
+      yes.addEventListener("click", () => {
         void bus.sendToBackground({
           action: BackgroundActions.UserConfirm,
           confirmed: true,
         });
       });
-      no?.addEventListener("click", () => {
+      no.addEventListener("click", () => {
         renderFeedbackForm(host, bus);
       });
     },
     showSpinner(message: string) {
       const host = createHost(root);
-      host.innerHTML = buildScroll(`
-        <div class="pf-spinner-wrap">
-          <button class="pf-dismiss" title="Dismiss">&times;</button>
-          <div class="pf-spinner">
-            <div class="pf-spinner-dot"></div>
-            <span class="pf-spinner-text">${escapeHtml(message || "Tinkering...")}</span>
-          </div>
-        </div>
-      `);
-      host
-        .querySelector(".pf-dismiss")
-        ?.addEventListener("click", () => clearHost(root));
+      const dismiss = el("button", "pf-dismiss", "\u00d7"); // ×
+      dismiss.title = "Dismiss";
+      dismiss.addEventListener("click", () => clearHost(root));
+      const spinner = el("div", "pf-spinner");
+      // The message is set as text, so it is never parsed as HTML.
+      spinner.append(
+        el("div", "pf-spinner-dot"),
+        el("span", "pf-spinner-text", message || "Tinkering..."),
+      );
+      const wrap = el("div", "pf-spinner-wrap");
+      wrap.append(dismiss, spinner);
+      host.appendChild(buildScroll(wrap));
     },
     remove() {
       clearHost(root);
@@ -244,24 +254,5 @@ function renderFeedbackForm(host: HTMLElement, bus: IMessageBus) {
   skipBtn.addEventListener("click", () => submit(""));
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter") submit(input.value.trim());
-  });
-}
-
-function escapeHtml(s: string): string {
-  return s.replace(/[&<>"']/g, (c) => {
-    switch (c) {
-      case "&":
-        return "&amp;";
-      case "<":
-        return "&lt;";
-      case ">":
-        return "&gt;";
-      case '"':
-        return "&quot;";
-      case "'":
-        return "&#39;";
-      default:
-        return c;
-    }
   });
 }

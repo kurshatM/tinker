@@ -2,7 +2,7 @@
 // over time. Enables undo and "revert to N versions ago" in the UI.
 
 import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
-import { mods } from "./mods.js";
+import { mods } from "./mods";
 
 export const modVersions = pgTable("mod_versions", {
   id: uuid("id").primaryKey().defaultRandom(),

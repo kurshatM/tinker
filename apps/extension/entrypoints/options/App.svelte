@@ -1,12 +1,81 @@
 <!--
   Options page — API key entry + test. Direct port of v1's options.html
   + options.js. Inline CSS preserved verbatim.
+  Tinker Checker (FP3): grader server URL + access token + test + "Open reviewer".
 -->
 <script lang="ts">
   import { BackgroundActions } from "@tinker/core";
   import type { PopupWiring } from "../../src/composition/popup.ts";
+  import { CheckerClient, errorMessage, normalizeServerUrl } from "../../src/review/api-client.js";
+  import {
+    SERVER_TOKEN_KEY,
+    SERVER_URL_KEY,
+    openReviewer,
+    readServerToken,
+    readServerUrl,
+  } from "../../src/review/runtime.js";
 
-  let { wiring } = $props<{ wiring: PopupWiring }>();
+  let { wiring }: { wiring: PopupWiring } = $props();
+
+  // ── Tinker Checker: grader server URL + shared access token ──
+  let serverUrl = $state("");
+  let serverToken = $state("");
+  let checkerText = $state("");
+  let checkerKind = $state<"success" | "error" | "">("");
+
+  $effect(() => {
+    void readServerUrl(wiring.browserAdapter.storage.local).then((url) => {
+      if (url) serverUrl = url;
+    });
+    void readServerToken(wiring.browserAdapter.storage.local).then((token) => {
+      if (token) serverToken = token;
+    });
+  });
+
+  function showChecker(message: string, kind: "success" | "error") {
+    checkerText = message;
+    checkerKind = kind;
+  }
+
+  async function saveServerUrl(): Promise<string | null> {
+    const norm = normalizeServerUrl(serverUrl);
+    if (!norm.ok) {
+      showChecker(norm.error, "error");
+      return null;
+    }
+    const token = serverToken.trim();
+    if (!token) {
+      showChecker("Enter the access token (the server's CHECKER_API_TOKEN).", "error");
+      return null;
+    }
+    serverUrl = norm.url;
+    serverToken = token;
+    await wiring.browserAdapter.storage.local.set({
+      [SERVER_URL_KEY]: norm.url,
+      [SERVER_TOKEN_KEY]: token,
+    });
+    showChecker(`Saved: ${norm.url} and access token`, "success");
+    return norm.url;
+  }
+
+  async function testServer() {
+    const norm = normalizeServerUrl(serverUrl);
+    if (!norm.ok) return showChecker(norm.error, "error");
+    showChecker("Testing...", "success");
+    try {
+      const s = await new CheckerClient(norm.url, { token: serverToken }).status();
+      const parts = [
+        s.ok ? "Server OK" : "Server degraded",
+        `database ${s.database}${s.databaseError ? ` (${s.databaseError})` : ""}`,
+        s.llmConfigured ? `LLM configured (${s.model})` : "LLM NOT configured (set ANTHROPIC_API_KEY on the server)",
+        `policy v${s.policyVersion}`,
+        `${s.corpusCases} corpus cases`,
+      ];
+      showChecker(parts.join(" · "), s.ok && s.database === "ok" && s.llmConfigured ? "success" : "error");
+    } catch (err) {
+      showChecker(errorMessage(err), "error");
+    }
+  }
 
   let apiKey = $state("");
   let statusText = $state("");
@@ -67,6 +136,39 @@
     </div>
     {#if statusText}
       <div class="status {statusKind}">{statusText}</div>
+    {/if}
+
+    <h2>Tinker Checker</h2>
+    <p class="hint">
+      The reviewer page grades generated CSS/JS on the Tinker Checker server. Enter that server's
+      base URL (your local server or a deployed one) and the shared access token the server's
+      operator gave you (its CHECKER_API_TOKEN). The token is stored only in this browser.
+    </p>
+    <label for="checker-url">Grader server URL</label>
+    <input
+      id="checker-url"
+      type="url"
+      bind:value={serverUrl}
+      placeholder="e.g. http://localhost:3000"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <label for="checker-token">Access token</label>
+    <input
+      id="checker-token"
+      type="password"
+      bind:value={serverToken}
+      placeholder="CHECKER_API_TOKEN from the server"
+      spellcheck="false"
+      autocomplete="off"
+    />
+    <div class="buttons">
+      <button onclick={saveServerUrl}>Save</button>
+      <button class="secondary" onclick={testServer}>Test server</button>
+      <button class="secondary" onclick={openReviewer}>Open reviewer</button>
+    </div>
+    {#if checkerText}
+      <div class="status {checkerKind}">{checkerText}</div>
     {/if}
   </div>
   <div class="scroll-rod rod-right">
@@ -152,6 +254,31 @@
   }
   input[type="password"]:focus { border-bottom-color: #D44B2C; }
   input[type="password"]::placeholder { color: #B5ADA3; font-style: italic; }
+  input[type="url"] {
+    width: 100%;
+    padding: 8px 0;
+    border: none;
+    border-bottom: 2px solid #B5ADA3;
+    background: transparent;
+    color: #1A1816;
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+    margin-bottom: 20px;
+    transition: border-color 0.2s;
+  }
+  input[type="url"]:focus { border-bottom-color: #D44B2C; }
+  input[type="url"]::placeholder { color: #B5ADA3; font-style: italic; }
+  h2 {
+    font-family: "Newsreader", Georgia, serif;
+    font-size: 18px;
+    font-weight: 300;
+    margin: 32px 0 6px;
+    padding-top: 20px;
+    border-top: 1px solid #EDE9E2;
+  }
+  .hint { color: #6B635B; font-size: 12px; margin: 0 0 16px; }
+  .buttons { flex-wrap: wrap; }
   .buttons { display: flex; gap: 10px; }
   button {
     padding: 8px 18px;

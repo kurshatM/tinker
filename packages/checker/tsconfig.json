@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // No rootDir, same reasoning as packages/inspectors: @tinker/core resolves
+    // through `paths` to its src/, and we only ever run with --noEmit.
+    // DOM lib is for *types* only: linkedom implements the DOM API in Node.
+    "outDir": "dist",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "paths": { "@tinker/core": ["../core/src"], "@tinker/core/*": ["../core/src/*"] }
+  },
+  "include": ["src/**/*.ts", "scripts/**/*.ts"]
+}

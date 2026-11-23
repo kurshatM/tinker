@@ -17,3 +17,6 @@ drizzle/migrations/.snapshot.json
 playwright-report/
 test-results/
 coverage/
+
+# Tinker Checker corpus runs + LLM response cache
+**/.cache/

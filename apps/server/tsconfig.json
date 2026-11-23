@@ -1,14 +1,19 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "rootDir": "src",
+    // No rootDir: workspace packages resolve to their src/ through `paths`,
+    // and the build bundles with esbuild (see package.json), so tsc only
+    // type-checks (--noEmit). Same approach as packages/inspectors.
     "outDir": "dist",
-    "lib": ["ES2022"],
+    // DOM lib for types only: @tinker/core and @tinker/checker sources reference DOM types.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node"],
     "moduleResolution": "Bundler",
     "paths": {
       "@tinker/core": ["../../packages/core/src"],
-      "@tinker/core/*": ["../../packages/core/src/*"]
+      "@tinker/core/*": ["../../packages/core/src/*"],
+      "@tinker/checker": ["../../packages/checker/src"],
+      "@tinker/checker/*": ["../../packages/checker/src/*"]
     }
   },
   "include": ["src/**/*.ts", "drizzle.config.ts"]

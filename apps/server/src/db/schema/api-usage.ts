@@ -2,7 +2,7 @@
 // requests. Per STACK.md §10 Q7 default, only proxy-mode calls are logged.
 
 import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
-import { users } from "./users.js";
+import { users } from "./users";
 
 export const apiUsage = pgTable("api_usage", {
   id: uuid("id").primaryKey().defaultRandom(),

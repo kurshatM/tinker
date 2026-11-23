@@ -15,7 +15,11 @@ export * from "./ports/index.js";
 export { Mv2BrowserAdapter } from "./adapters/browser/Mv2BrowserAdapter.js";
 export { Mv3BrowserAdapter } from "./adapters/browser/Mv3BrowserAdapter.js";
 export { TypedMessageBus } from "./adapters/message/TypedMessageBus.js";
-export { DomInjector } from "./adapters/injector/DomInjector.js";
+export {
+  DomInjector,
+  injectScriptTag,
+  type DomInjectorOptions,
+} from "./adapters/injector/DomInjector.js";
 export { DomDiagnostics } from "./adapters/diagnostics/DomDiagnostics.js";
 export { LocalStorageModStore } from "./adapters/store/LocalStorageModStore.js";
 export {

@@ -15,7 +15,9 @@
       "@tinker/inspectors": ["../../packages/inspectors/src"],
       "@tinker/inspectors/*": ["../../packages/inspectors/src/*"],
       "@tinker/workers": ["../../packages/workers/src"],
-      "@tinker/workers/*": ["../../packages/workers/src/*"]
+      "@tinker/workers/*": ["../../packages/workers/src/*"],
+      "@tinker/checker": ["../../packages/checker/src"],
+      "@tinker/checker/*": ["../../packages/checker/src/*"]
     }
   },
   "include": ["entrypoints/**/*", "src/**/*", "wxt.config.ts", ".wxt/wxt.d.ts"]

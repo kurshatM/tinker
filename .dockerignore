@@ -1,0 +1,16 @@
+# Build context for apps/server/Dockerfile (built from the repo root).
+**/node_modules
+**/dist
+**/.output
+**/.wxt
+**/.cache
+**/coverage
+**/playwright-report
+**/test-results
+**/*.log
+**/.DS_Store
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.claude

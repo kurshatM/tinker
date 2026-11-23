@@ -1,7 +1,7 @@
 // sessions — placeholder. JWT/Cookie session record bound to a user.
 
 import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
-import { users } from "./users.js";
+import { users } from "./users";
 
 export const sessions = pgTable("sessions", {
   id: uuid("id").primaryKey().defaultRandom(),

@@ -3,7 +3,7 @@
 // that interface (prompt, css, js, scope, hostname/url, enabled, …).
 
 import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
-import { users } from "./users.js";
+import { users } from "./users";
 
 export const mods = pgTable("mods", {
   id: uuid("id").primaryKey().defaultRandom(),

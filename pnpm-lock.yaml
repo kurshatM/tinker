@@ -21,6 +21,9 @@ importers:
 
   apps/extension:
     dependencies:
+      '@tinker/checker':
+        specifier: workspace:*
+        version: link:../../packages/checker
       '@tinker/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -73,6 +76,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.0
         version: 1.19.14(hono@4.12.16)
+      '@tinker/checker':
+        specifier: workspace:*
+        version: link:../../packages/checker
       '@tinker/core':
         specifier: workspace:*
         version: link:../../packages/core
@@ -101,6 +107,40 @@ importers:
       drizzle-kit:
         specifier: ^0.28.0
         version: 0.28.1
+      esbuild:
+        specifier: ^0.27.0
+        version: 0.27.7
+      tsx:
+        specifier: ^4.19.0
+        version: 4.21.0
+      typescript:
+        specifier: ^5.6.0
+        version: 5.9.3
+      vitest:
+        specifier: ^2.1.0
+        version: 2.1.9(@types/node@22.19.17)(happy-dom@15.11.7)(lightningcss@1.32.0)
+
+  packages/checker:
+    dependencies:
+      '@tinker/core':
+        specifier: workspace:*
+        version: link:../core
+      acorn:
+        specifier: ^8.16.0
+        version: 8.16.0
+      linkedom:
+        specifier: ^0.18.12
+        version: 0.18.12
+      postcss:
+        specifier: ^8.5.13
+        version: 8.5.13
+      zod:
+        specifier: ^3.23.0
+        version: 3.25.76
+    devDependencies:
+      '@types/node':
+        specifier: ^22.0.0
+        version: 22.19.17
       tsx:
         specifier: ^4.19.0
         version: 4.21.0

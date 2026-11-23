@@ -2,8 +2,8 @@
 // originating mod and the user who published it.
 
 import { pgTable, timestamp, uuid } from "drizzle-orm/pg-core";
-import { mods } from "./mods.js";
-import { users } from "./users.js";
+import { mods } from "./mods";
+import { users } from "./users";
 
 export const sharedMods = pgTable("shared_mods", {
   id: uuid("id").primaryKey().defaultRandom(),
