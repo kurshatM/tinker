@@ -1,6 +1,7 @@
 // Server entrypoint. Hono app + Node listener.
-// Routes: /health (open), and the Tinker Checker routes under /v1 (FP3), which
-// all require Authorization: Bearer <CHECKER_API_TOKEN>.
+// Routes: /health (open), the Tinker Checker routes under /v1 (FP3), which
+// all require Authorization: Bearer <CHECKER_API_TOKEN>, and the reviewer page
+// at / (static, open; it asks the reviewer for the token).
 
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
@@ -10,6 +11,7 @@ import { type TokenConfig, readTokenConfig, requireBearerToken } from "./checker
 import type { CheckerRouteDeps } from "./routes/checker.js";
 import { checkerRoutes } from "./routes/checker.js";
 import { health } from "./routes/health.js";
+import { BUILD_HINT, findReviewWebDir, hasReviewPage, reviewPage } from "./routes/review-page.js";
 
 export interface AppDeps {
   /** Checker wiring; defaults to env-based production wiring. */
@@ -18,6 +20,8 @@ export interface AppDeps {
   corsOrigins?: string[];
   /** Shared bearer token for /v1; defaults to CHECKER_API_TOKEN. */
   apiToken?: string | null;
+  /** Built reviewer page served at /; defaults to findReviewWebDir(). null serves none. */
+  reviewWebDir?: string | null;
 }
 
 const EXTENSION_ORIGIN = /^(chrome-extension|moz-extension|safari-web-extension):\/\/[a-z0-9-]+$/i;
@@ -47,6 +51,11 @@ export async function createApp(deps: AppDeps = {}): Promise<Hono> {
   app.use("/v1/*", requireBearerToken(token));
   const checker = deps.checker ?? (await import("./checker/wiring.js")).defaultCheckerDeps();
   app.route("/v1", checkerRoutes(checker));
+  // Last, so the static page never shadows /health or /v1.
+  app.route(
+    "/",
+    reviewPage(deps.reviewWebDir !== undefined ? deps.reviewWebDir : findReviewWebDir()),
+  );
   app.onError((err, c) => {
     console.error(err);
     return c.json({ error: "Internal server error", detail: err.message }, 500);
@@ -68,10 +77,19 @@ export async function startServer(): Promise<void> {
   if (!token.ok) {
     console.warn(`[checker] ${token.problem}: every /v1 route will answer 503 until it is set.`);
   }
-  const app = await createApp();
+  const reviewWebDir = findReviewWebDir();
+  const servesPage = hasReviewPage(reviewWebDir);
+  if (!servesPage) {
+    console.warn(
+      `[review] The reviewer page isn't built, so / answers 404. Build it with: ${BUILD_HINT}`,
+    );
+  }
+  const app = await createApp({ reviewWebDir });
   const port = Number(process.env.PORT ?? 3000);
   serve({ fetch: app.fetch, port, hostname: process.env.HOST ?? "0.0.0.0" }, ({ port: p }) => {
-    console.log(`@tinker/server listening on http://localhost:${p}`);
+    console.log(
+      `@tinker/server listening on http://localhost:${p}${servesPage ? " (reviewer page at /)" : ""}`,
+    );
   });
 }
 

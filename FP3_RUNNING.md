@@ -8,7 +8,7 @@ and Approve/Reject only records a reviewer decision.
 |---|---|
 | Grader (Supervisor → Code Auditor / Page Inspector → Precedent Retriever (stub) → Adjudicator → Action) | `packages/checker` |
 | API + Postgres storage (`case_evaluations`) | `apps/server` (Hono + Drizzle) |
-| Reviewer page + server URL and access-token settings | `apps/extension` → `review.html`, options page |
+| Reviewer page | served by `apps/server` at `/` (built from `apps/extension/review-web`); also in the extension as `review.html`, with the server URL and token on its options page |
 | Policy + corpus (source of truth) | `fp2/policy.md`, `fp2/corpus.jsonl` |
 
 ## What the alpha supports
@@ -126,7 +126,26 @@ curl -s localhost:3000/v1/status -H "Authorization: Bearer $CHECKER_API_TOKEN"
 Without `ANTHROPIC_API_KEY` the server still runs, but every model step fails closed. Most cases then
 come back `inconclusive`; deterministic violations (for example `eval`) are still caught.
 
-## 5. Load the extension and point it at the server
+## 5. Open the reviewer page
+
+**In a browser (no extension needed).** The server serves the reviewer page at its root URL, on the
+same origin as `/v1`, so there's no server URL to enter and no CORS to set up.
+
+```bash
+pnpm --filter @tinker/extension build:review-web   # → apps/extension/.output/review-web
+pnpm dev:server                                    # restart it if it was already running
+```
+
+1. Open `http://localhost:3000/` (or your deployed URL, §8).
+2. Paste the **access token** (the server's `CHECKER_API_TOKEN`) and click **Save token**. It's kept in
+   this browser's local storage and sent only to this server. On a shared computer, click
+   **Settings → Forget the saved token** when you're done.
+
+The server looks for the built page when it starts (`REVIEW_WEB_DIR`, else
+`apps/extension/.output/review-web`). Until it's built, `/` answers 404 with the build command, and the
+server logs a warning. The Docker image always includes it.
+
+**In the extension.** Same Run and History views; the server URL and token are set on the options page.
 
 ```bash
 pnpm --filter @tinker/extension build           # or: pnpm dev:extension
@@ -199,7 +218,8 @@ The corpus run prints a confusion table of seeded tier against verdict. It lists
 ## 8. Deploying the server (Render + Neon, both free tiers)
 
 The image is `apps/server/Dockerfile`, built from the **repo root**. It bundles the server with esbuild, ships
-`fp2/policy.md`, `fp2/corpus.jsonl` and the migrations, and applies migrations on boot (`RUN_MIGRATIONS=true`).
+`fp2/policy.md`, `fp2/corpus.jsonl`, the migrations and the reviewer page (served at `/`), and applies
+migrations on boot (`RUN_MIGRATIONS=true`).
 
 **Check it locally first:**
 
@@ -229,11 +249,13 @@ docker run -p 3000:3000 -e DATABASE_URL=postgres://… -e ANTHROPIC_API_KEY=sk-a
    - optionally `CHECKER_MODEL` and `CORS_ORIGINS`
    - Render sets `PORT` itself.
 5. Deploy. Check `curl -s https://<service>.onrender.com/v1/status -H "Authorization: Bearer <token>"`. It should show `database: "ok"` and `llmConfigured: true`.
-6. In the extension's Options page, set the Grader server URL to `https://<service>.onrender.com` and the Access token to the same token.
+6. Open `https://<service>.onrender.com/` and paste the token. That URL plus the token is all a reviewer needs.
+   (The extension works too: in its Options page, set the Grader server URL to `https://<service>.onrender.com` and the Access token to the same token.)
 
 **Notes:**
 - Free Render services sleep when idle. The first request after a sleep takes about 30–60 s, and an evaluation adds another 30–90 s of model time.
-- CORS allows browser-extension origins (`chrome-extension://…`, `moz-extension://…`) plus any origins listed in `CORS_ORIGINS`.
+- The reviewer page at `/` is on the same origin as `/v1`, so it needs no CORS setting. CORS allows browser-extension origins (`chrome-extension://…`, `moz-extension://…`) plus any origins listed in `CORS_ORIGINS`.
+- The page itself is public: it's static and holds no data. Everything it shows comes from `/v1`, which needs the token. It's served with a strict Content-Security-Policy (scripts and API calls from this origin only, no framing).
 - **Access is one shared bearer token**, not per-user accounts. Anyone holding it can call `POST /v1/evaluate`, which spends the server's Anthropic credit, so share it only with reviewers, set a spend limit on the key, rotate the token if it leaks, and take the service down after grading.
 - Never commit `.env` (it's gitignored).
 

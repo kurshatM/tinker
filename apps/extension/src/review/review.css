@@ -78,7 +78,8 @@ button.link {
 }
 button.link:hover:not(:disabled) { background: none; }
 
-input[type="text"], input[type="url"], input[type="search"], select, textarea {
+input[type="text"], input[type="url"], input[type="search"], input[type="password"], select,
+textarea {
   font: inherit;
   font-size: 13px;
   color: var(--rv-ink);
