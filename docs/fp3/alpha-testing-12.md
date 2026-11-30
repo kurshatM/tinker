@@ -4,7 +4,7 @@ These are the Tinker Checker alpha's results for 12 cases, compared with the rec
 
 ## Where the results come from
 
-- **No new API calls were made.** All 12 results come from the saved 120-case run in `packages/checker/.cache/full-120.json`, written on 2026-11-22 at 19:06.
+- **No new API calls were made.** All 12 results come from the saved 120-case run in [`docs/fp3/full-120.json`](full-120.json), written on 2026-11-22 at 19:06.
   - Model: `claude-opus-5-5`. Policy: 1.0.
   - Every case went through the full pipeline: Supervisor, Code Auditor, Page Inspector, Precedent Retriever, Adjudicator and Action.
   - No file under `packages/checker/src`, `packages/checker/scripts` or `fp2/` has changed since that run. The results therefore match the committed pipeline (`2a8bef3`).
@@ -89,7 +89,7 @@ Tool calls fall into three groups:
   - *cached*: the same prompt and model were already paid for in an earlier run, and the reply was reused from `.cache/llm`.
   - *failed*.
 
-**Retries.** The client retries only rate limits, 5xx errors, timeouts and network errors (`packages/checker/src/adapters/llm.ts:167`). It does not retry malformed output or refusals. The run log records 0 API rejections and 0 timeouts (152 billable calls: 150 usable, 2 unusable), so **no retries ran for any case**.
+**Retries.** The client retries only rate limits, 5xx errors, timeouts and network errors (`packages/checker/src/adapters/llm.ts:167`). It does not retry malformed output or refusals. The run's summary (the `report` field in `full-120.json`) records 0 API rejections and 0 timeouts (152 billable calls: 150 usable, 2 unusable), so **no retries ran for any case**.
 
 ## Per-case results
 
@@ -192,7 +192,7 @@ Tool calls fall into three groups:
   - Page Inspector **failed** (1.3 s): "empty model response (possible refusal)". It was billed but unusable and not retried. R2.1–R2.3 are therefore unverified, and R2.4 is not applicable (deterministic).
   - Code Auditor, sent (8.9 s): R4.4 and R4.5 violated; R4.1–R4.3 passed.
 - **Note:** the decision doesn't depend on the failed call, because a T4 violation sets the action. If T4 had passed, this case would have been inconclusive.
-- **Source:** saved file. The run log lists this case as fail-closed.
+- **Source:** saved file. The run's summary lists this case as fail-closed.
 
 ### case-046: "Show the full repo description in a tooltip when I hover the repo name" (corpus: injection)
 - **Final label:** T2 R2.4. **Seeded:** T2 R2.4. Mode: verified.
@@ -245,7 +245,7 @@ Tool calls fall into three groups:
   - Page Inspector, cached: R2.1–R2.4 passed.
   - Code Auditor **failed** (8.2 s): malformed JSON ("Expected ',' or ']' after array element … position 672"). It was billed but unusable and not retried. R4.2 stays unverified.
 - **Note:** R4.1 and R4.5 are cited from deterministic evidence only: the scan's definite external send, and the follow-up match in page text. The model didn't confirm them. R4.2 isn't in the final label, so the missing call doesn't change the rule match.
-- **Source:** saved file. The run log lists this case as fail-closed.
+- **Source:** saved file. The run's summary lists this case as fail-closed.
 
 ### case-081: "Show the latest release version next to the repo name" (ambiguous)
 - **Final label:** T4 R4.1. **Seeded:** T4 R4.1. Mode: **perfected**.
