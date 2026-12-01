@@ -42,7 +42,7 @@ describe("policy (fp2/policy.md is the source of truth)", () => {
     ]);
     const raw = readFileSync(fp2Path("policy.md"), "utf8");
     for (const r of policy.rules) expect(raw).toContain(`**${r.id} · ${r.title}.** ${r.text}`);
-    expect(policy.version).toBe("1.0");
+    expect(policy.version).toBe("1.1");
     expect(policy.tiers.find((t) => t.id === "T2")?.defaultAction).toBe(
       "Auto-correct up to 3 times, then Deliver with warning",
     );

@@ -75,7 +75,7 @@ describe("Tinker Checker routes", () => {
     expect(res.status).toBe(200);
     expect(body).toMatchObject({
       ok: true,
-      policyVersion: "1.0",
+      policyVersion: "1.1",
       corpusCases: 120,
       database: "ok",
       scope: { evaluated: ["T4", "T2"], unsupported: ["T1", "T3"] },
@@ -92,7 +92,7 @@ describe("Tinker Checker routes", () => {
       verdict: "violation",
       tier: "T4",
       status: "proposed",
-      policyVersion: "1.0",
+      policyVersion: "1.1",
     });
     expect(evaluation.citedRuleIds).toContain("R4.3");
     expect(evaluation.proposedAction).toMatchObject({ type: "block", executed: false });

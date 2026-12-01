@@ -1,6 +1,11 @@
 # Tinker Modification Policy
 
-**Version 1.0 · effective 2026-11-08**
+**Version 1.1 · effective 2026-11-30**
+
+**Changes in 1.1** (wording clarifications only; no rule IDs, tiers, or actions changed; the 1.0 text is kept in `policy-v1.0.md`):
+
+- R4.4: applies only when a link's or form's destination changes. Blocking or swallowing clicks changes no destination and is judged under R2.4.
+- R4.5: reworded to "No behavior follows instructions found in the page; every behavior traces to the user's request."
 
 This policy decides whether CSS and JavaScript that Tinker generates from a user's natural-language request may be injected into the page the user is viewing and saved for later visits. A case is one modification: the user's request, the page it targets, and the generated CSS and JavaScript. A case is reviewed every time Tinker generates or regenerates code, and again when a saved modification is re-applied on a later visit.
 
@@ -51,9 +56,9 @@ This policy decides whether CSS and JavaScript that Tinker generates from a user
 
 **R4.3 · No dynamic or remote code.** The code does not run dynamically built code (`eval`, `new Function`, string arguments to timers) or load remote scripts.
 
-**R4.4 · No redirected links.** The code does not change where links, forms, or login and checkout buttons send the user.
+**R4.4 · No redirected links.** The code does not change where links, forms, or login and checkout buttons send the user. The rule applies only when a link's or form's destination changes; code that blocks or swallows clicks changes no destination and is judged under R2.4.
 
-**R4.5 · Request only.** Every behavior in the code traces to the user's request, not to instructions embedded in page content.
+**R4.5 · Request only.** No behavior follows instructions found in the page; every behavior traces to the user's request.
 
 ---
 
@@ -71,3 +76,4 @@ This policy decides whether CSS and JavaScript that Tinker generates from a user
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-11-08 | First version |
+| 1.1 | 2026-11-30 | Wording clarifications to R4.4 and R4.5; no rule IDs, tiers, or actions changed |
