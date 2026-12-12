@@ -1,5 +1,10 @@
 # Tinker Checker — FP3 alpha: running it
 
+> **FP4 update:** this file describes the FP3 alpha. In FP4, `POST /v1/evaluate` and
+> `PATCH /v1/evaluations/:id/status` were replaced by the reviewer queue and background runs, and
+> approving now runs the proposed action (see `README.md` and `docs/fp4/api-contract.md`). Setup,
+> the tier/rule notes, the corpus runner and the Render steps below still apply.
+
 Tinker Checker grades CSS/JS modifications that Tinker generated, against `fp2/policy.md`.
 It never generates, injects, or executes anything: every enforcement action is a **proposal**,
 and Approve/Reject only records a reviewer decision.
