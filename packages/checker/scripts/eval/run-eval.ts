@@ -1,0 +1,354 @@
+/**
+ * @file Run script for the Tinker Checker evaluation.
+ *
+ * @remarks
+ * Runs one system (the baseline or the checker) on every case in `golden.csv`,
+ * three times each, and appends one row per run to `results/runs.jsonl`.
+ *
+ * Guarantees the assignment requires:
+ * - Only case ids are read from `golden.csv`. Labels never reach either system.
+ * - The checker is called directly, not through the web app.
+ * - Every run starts from a fresh copy of the same starting precedents, and the
+ *   app's database is never touched.
+ * - A run ends when the case closes or waits for a reviewer. No action runs.
+ * - Every run is saved, including failures. Only outages may be rerun.
+ *
+ * Nothing is sent without `--confirm`. Runs already saved are skipped, so an
+ * interrupted run can simply be restarted.
+ *
+ * @example
+ * pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=baseline
+ * pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=checker --confirm
+ *
+ * Options:
+ * `--system=baseline|checker`, `--runs=3`, `--concurrency=4`, `--confirm`,
+ * `--retry-outages` (redo only runs that failed from an outage),
+ * `--cases=case-001,case-004` (smoke test on non-golden cases, saved to
+ * `results/smoke.jsonl`), `--out=<file.jsonl>`, `--golden=<golden.csv>`.
+ *
+ * @packageDocumentation
+ */
+
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DEFAULT_CHECKER_MODEL } from "../../src/adapters/llm.js";
+import type { CaseInput, EvaluationResult } from "../../src/api.js";
+import { loadCorpus } from "../../src/case/case.js";
+import { fp2Dir, fp2Path } from "../../src/fp2.js";
+import { evaluateCase } from "../../src/pipeline.js";
+import { loadPolicy } from "../../src/policy/policy.js";
+import { runBaseline } from "./baseline.js";
+import { MeteredGraderLlm, isOutage } from "./metered-llm.js";
+import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
+import {
+  type RunRow,
+  type RunVerdict,
+  parseArgs,
+  positiveInt,
+  readGoldenIds,
+  readRuns,
+  runKey,
+} from "./shared.js";
+
+/** Folder this script lives in; results are written under it. */
+const here = dirname(fileURLToPath(import.meta.url));
+/** Command line options. */
+const args = parseArgs(process.argv.slice(2));
+
+/**
+ * Validates the `--system` option.
+ *
+ * @param value - The raw option value.
+ * @returns `"baseline"` or `"checker"`. Exits the process with a message for
+ * anything else.
+ */
+function parseSystem(value: string | undefined): RunRow["system"] {
+  if (value === "baseline" || value === "checker") return value;
+  console.error("Choose a system: --system=baseline or --system=checker");
+  process.exit(2);
+}
+
+// ─── Settings ──────────────────────────────────────────────────────────────
+
+/** Which system this invocation evaluates. */
+const system = parseSystem(args.system);
+/** Runs per case. Three by default, because model output varies between runs. */
+const runs = positiveInt(args.runs, 3, "runs");
+/** How many runs are in flight at once. */
+const concurrency = positiveInt(args.concurrency, 4, "concurrency");
+/** Calls are sent only when this is set. */
+const confirm = args.confirm === "true";
+/** When set, runs that failed from an outage are redone. */
+const retryOutages = args["retry-outages"] === "true";
+/** Path to the golden set. */
+const goldenFile = args.golden ? resolve(args.golden) : fp2Path("golden.csv");
+
+// The key lives in apps/server/.env, as for run-corpus.ts. Nothing from it is printed.
+const envFile = join(fp2Dir(), "..", "apps", "server", ".env");
+if (existsSync(envFile) && typeof process.loadEnvFile === "function") process.loadEnvFile(envFile);
+/** The model both systems use. */
+const model = process.env.CHECKER_MODEL || DEFAULT_CHECKER_MODEL;
+
+// ─── Cases ─────────────────────────────────────────────────────────────────
+
+/** Golden case ids. Only the ids are read; labels stay in the file. */
+const goldenIds = readGoldenIds(readFileSync(goldenFile, "utf8"));
+/**
+ * Case ids for a smoke test, when `--cases` is given. Golden ids are refused,
+ * so prompts are never developed against the golden set.
+ */
+const smokeIds = args.cases
+  ? args.cases
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean)
+  : null;
+if (smokeIds) {
+  const overlap = smokeIds.filter((id) => goldenIds.includes(id));
+  if (overlap.length) {
+    console.error(
+      `--cases must not include golden cases (${overlap.join(", ")}). Test on the other corpus cases so the golden set stays unseen.`,
+    );
+    process.exit(2);
+  }
+}
+/** The cases to run: the smoke test cases, or the golden set. */
+const ids = smokeIds ?? goldenIds;
+/** Where rows are saved. Smoke tests use a separate file so they never mix with the evaluation. */
+const outFile = resolve(args.out ?? join(here, "results", smokeIds ? "smoke.jsonl" : "runs.jsonl"));
+
+/**
+ * Each case's content, loaded from the corpus. Only `CaseInput` is kept; the
+ * corpus label is left behind, so neither system can see it.
+ */
+const corpus = loadCorpus();
+const inputs: CaseInput[] = ids.map((id) => {
+  const c = corpus.byId.get(id);
+  if (!c) {
+    console.error(`${id} is not in corpus.jsonl`);
+    process.exit(2);
+  }
+  return c.input;
+});
+
+/**
+ * Past decisions every run starts from. Refused if any describes a golden case,
+ * since that decision would leak the case's label.
+ */
+const starting = loadStartingPrecedents(join(here, "starting-precedents.json"));
+const leaked = starting.filter((p) => goldenIds.includes(p.caseId));
+if (leaked.length) {
+  console.error(
+    `Starting precedents include golden cases (${leaked.map((p) => p.caseId).join(", ")}). Remove them: a golden case's own decision would leak its label.`,
+  );
+  process.exit(2);
+}
+
+// ─── Plan ──────────────────────────────────────────────────────────────────
+
+/**
+ * Runs already saved, which are skipped. With `--retry-outages`, runs that
+ * failed from an outage are left out of this set so they run again.
+ */
+const done = new Set<string>();
+if (existsSync(outFile)) {
+  for (const r of readRuns(outFile)) {
+    if (!(retryOutages && r.outage)) done.add(runKey(r));
+  }
+}
+/** Every run still to do: one entry per case and run number. */
+const jobs: Array<{ input: CaseInput; run: number }> = [];
+for (const input of inputs) {
+  for (let run = 1; run <= runs; run++) {
+    if (!done.has(runKey({ case_id: input.caseId, system, run }))) jobs.push({ input, run });
+  }
+}
+
+const total = inputs.length * runs;
+console.log(
+  `${smokeIds ? "Smoke test, " : ""}${system}: ${inputs.length} cases x ${runs} runs = ${total} runs, ${total - jobs.length} already saved, ${jobs.length} to do. Model ${model}.`,
+);
+console.log(
+  system === "baseline"
+    ? `That is ${jobs.length} model call(s).`
+    : `The checker makes up to 2 model calls per run (Code Auditor, Page Inspector), so up to ${jobs.length * 2} call(s).`,
+);
+if (!jobs.length) process.exit(0);
+if (!confirm) {
+  console.log("Nothing was sent. Re-run with --confirm to send these calls.");
+  process.exit(0);
+}
+const envKey = process.env.ANTHROPIC_API_KEY;
+if (!envKey) {
+  console.error("ANTHROPIC_API_KEY is not set (env or apps/server/.env).");
+  process.exit(2);
+}
+/** The API key, confirmed present. Never printed or saved. */
+const apiKey: string = envKey;
+
+/** Raw policy text for the baseline's prompt. */
+const policyText = readFileSync(fp2Path("policy.md"), "utf8");
+/** Parsed policy for the checker. Both come from the same `policy.md`. */
+const policy = loadPolicy();
+
+// ─── One run ───────────────────────────────────────────────────────────────
+
+/**
+ * Removes duplicates and sorts, so rule lists compare reliably.
+ *
+ * @param xs - Rule ids.
+ * @returns The unique ids in sorted order.
+ */
+const uniqueSorted = (xs: readonly string[]) => [...new Set(xs)].sort();
+
+/**
+ * Maps the checker's verdict to the format both systems are scored in.
+ *
+ * @remarks
+ * `violation` becomes its tier, `no_violation` becomes `none`, and
+ * `unsupported` or `inconclusive` become `unclear`, since in both cases the
+ * system could not decide.
+ *
+ * @param r - The checker's full evaluation result.
+ * @returns `none`, a tier, or `unclear`.
+ */
+function mapVerdict(r: EvaluationResult): RunVerdict {
+  switch (r.verdict.verdict) {
+    case "violation":
+      return r.verdict.tier ?? "unclear";
+    case "no_violation":
+      return "none";
+    default:
+      return "unclear";
+  }
+}
+
+/**
+ * Creates an empty row for one run, marked as an error until the run succeeds.
+ *
+ * @param input - The case being run.
+ * @param run - The run number, from 1.
+ * @returns A row with identity fields set and everything else empty.
+ */
+function baseRow(input: CaseInput, run: number): RunRow {
+  return {
+    case_id: input.caseId,
+    system,
+    run,
+    model,
+    verdict: "error",
+    rules: [],
+    sent_to_reviewer: null,
+    action_type: null,
+    action_executed: null,
+    raw_verdict: null,
+    llm_failures: [],
+    outage: false,
+    input_tokens: 0,
+    output_tokens: 0,
+    tokens: 0,
+    seconds: 0,
+    error: null,
+    run_at: new Date().toISOString(),
+  };
+}
+
+/**
+ * Runs one system on one case once and records the result.
+ *
+ * @remarks
+ * The baseline makes a single call. The checker runs the full pipeline with a
+ * fresh metered client, so its token totals cover exactly this run, and a
+ * fresh precedent store, so it starts from the same past decisions as every
+ * other run. A run counts as reviewer bound when its proposed action needs
+ * approval or escalates. A run is flagged as an outage when it, or any model
+ * call inside it, failed from a rate limit, server error, or network problem.
+ *
+ * @param input - The case, without its label.
+ * @param run - The run number, from 1.
+ * @returns The finished row. Never throws: errors are recorded in the row.
+ */
+async function runOne(input: CaseInput, run: number): Promise<RunRow> {
+  const row = baseRow(input, run);
+  const started = Date.now();
+
+  if (system === "baseline") {
+    const b = await runBaseline(input, policyText, { apiKey, model });
+    row.input_tokens = b.inputTokens;
+    row.output_tokens = b.outputTokens;
+    if (b.ok) {
+      row.verdict = b.answer.verdict;
+      row.rules = b.answer.verdict === "none" ? [] : uniqueSorted(b.answer.rules);
+    } else {
+      row.error = b.error;
+      row.llm_failures = [b.error];
+      row.outage = isOutage(b.error);
+    }
+  } else {
+    const llm = new MeteredGraderLlm({ apiKey, model });
+    try {
+      const r = await evaluateCase(input, {
+        llm,
+        policy,
+        precedents: new InMemoryPrecedentStore(starting),
+      });
+      row.verdict = mapVerdict(r);
+      row.rules = uniqueSorted(r.verdict.citedRules);
+      row.raw_verdict = r.verdict.verdict;
+      row.action_type = r.action.type;
+      row.sent_to_reviewer =
+        r.action.requiresReviewerApproval || r.action.type === "escalate_to_reviewer";
+      row.action_executed = r.action.executed;
+    } catch (err) {
+      row.error = (err as Error).message;
+    }
+    row.input_tokens = llm.inputTokens;
+    row.output_tokens = llm.outputTokens;
+    row.llm_failures = llm.failures;
+    row.outage = [row.error ?? "", ...llm.failures].some((e) => e !== "" && isOutage(e));
+  }
+
+  row.tokens = row.input_tokens + row.output_tokens;
+  row.seconds = Math.round((Date.now() - started) / 100) / 10;
+  return row;
+}
+
+// ─── Run all ───────────────────────────────────────────────────────────────
+
+mkdirSync(dirname(outFile), { recursive: true });
+/** Index of the next job to start. Shared by all workers. */
+let next = 0;
+/** Number of finished runs, for progress output. */
+let finished = 0;
+
+/**
+ * Takes jobs one at a time until none are left. Several workers run at once,
+ * which caps how many runs are in flight.
+ *
+ * @remarks
+ * Each row is appended to the results file the moment its run finishes, so a
+ * crash loses at most the runs still in progress.
+ */
+async function worker(): Promise<void> {
+  for (;;) {
+    const job = jobs[next++];
+    if (!job) return;
+    const row = await runOne(job.input, job.run);
+    appendFileSync(outFile, `${JSON.stringify(row)}\n`);
+    finished++;
+    process.stderr.write(
+      `  ${finished}/${jobs.length} ${row.case_id} run ${row.run}: ${row.verdict}${row.rules.length ? ` ${row.rules.join(",")}` : ""}${row.error ? ` (error: ${row.error})` : ""}\n`,
+    );
+  }
+}
+await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
+
+const outages = readRuns(outFile).filter((r) => r.system === system && r.outage).length;
+console.log(`Saved to ${outFile}.`);
+if (outages) {
+  console.log(
+    `${outages} run(s) hit an outage. Re-run with --confirm --retry-outages to redo only those.`,
+  );
+}
+process.exit(0);
