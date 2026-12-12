@@ -65,7 +65,7 @@ export class DecisionService {
         return {
           ok: false,
           status: 409,
-          error: `Policy: a Block under ${ev.citedRuleIds.filter((r) => ["R4.3", "R4.4", "R4.5"].includes(r)).join(", ") || "R4.3, R4.4 or R4.5"} cannot be overridden. Approve it, or run the case again.`,
+          error: `Policy: a Block under ${ev.citedRuleIds.filter((r) => ["R4.3", "R4.4", "R4.5"].includes(r)).join(", ") || "R4.3, R4.4 or R4.5"} cannot be overridden; approve it to close the case.`,
         };
       }
       const known = new Set(this.policy.rules.map((r) => r.id));

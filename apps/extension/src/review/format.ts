@@ -2,7 +2,10 @@
 
 import type {
   ActionType,
+  CaseStatus,
+  ExecutionStatus,
   FindingStatus,
+  OverrideOutcome,
   PolicySummary,
   TierId,
   Verdict,
@@ -31,6 +34,33 @@ export const ACTION_TEXT: Record<ActionType, string> = {
   deliver: "Deliver",
   escalate_to_reviewer: "Escalate to reviewer",
 };
+
+export const CASE_STATUS_TEXT: Record<CaseStatus, string> = {
+  not_run: "Not run",
+  running: "Running",
+  awaiting_review: "Awaiting review",
+  closed: "Closed",
+  failed: "Failed",
+};
+
+export const EXECUTION_TEXT: Record<ExecutionStatus, string> = {
+  pending: "running",
+  succeeded: "ran",
+  failed: "failed",
+  interrupted: "interrupted by a server restart",
+};
+
+export const OUTCOME_TEXT: Record<OverrideOutcome, string> = {
+  no_violation: "No violation (the code is fine)",
+  violation: "Violation (name the broken rules)",
+  unsupported: "Unsupported (needs a human; out of scope)",
+};
+
+/** "1:05" for a running job's elapsed time. */
+export function formatElapsed(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
 
 export const AGENT_TEXT: Record<string, string> = {
   supervisor: "Supervisor",

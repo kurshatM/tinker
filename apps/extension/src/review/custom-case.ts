@@ -1,9 +1,9 @@
-// Form → EvaluateRequest for the "Custom case" tab, with validation. Pure so
+// Form → CreateCaseRequest (POST /v1/cases) for "Add a custom case", with validation. Pure so
 // it can be unit-tested without the DOM.
 
 import type {
   CaseInput,
-  EvaluateRequest,
+  CreateCaseRequest,
   InspectorModeName,
   RecordedEvidence,
 } from "@tinker/checker/api";
@@ -20,7 +20,15 @@ export interface CustomCaseForm {
 }
 
 export function emptyCustomCase(): CustomCaseForm {
-  return { request: "", pageUrl: "", mode: "verified", pageSnapshot: "", css: "", js: "", evidenceJson: "" };
+  return {
+    request: "",
+    pageUrl: "",
+    mode: "verified",
+    pageSnapshot: "",
+    css: "",
+    js: "",
+    evidenceJson: "",
+  };
 }
 
 /** Pre-fill the custom form from a loaded corpus case. */
@@ -37,7 +45,7 @@ export function customCaseFromInput(input: CaseInput): CustomCaseForm {
 }
 
 export type CustomCaseResult =
-  | { ok: true; body: EvaluateRequest }
+  | { ok: true; body: CreateCaseRequest }
   | { ok: false; errors: Partial<Record<keyof CustomCaseForm, string>> };
 
 export function buildCustomCaseRequest(form: CustomCaseForm): CustomCaseResult {

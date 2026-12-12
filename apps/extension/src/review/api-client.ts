@@ -4,15 +4,20 @@
 
 import type {
   ApiError,
-  EvaluateRequest,
-  EvaluateResponse,
-  GetCaseResponse,
+  CaseDetailResponse,
+  CaseStatus,
+  CreateCaseRequest,
+  CreateCaseResponse,
+  DecisionRequest,
+  DecisionResponse,
   GetEvaluationResponse,
+  GetJobResponse,
   ListCasesResponse,
   ListEvaluationsResponse,
   PolicySummary,
+  QueueResponse,
+  RunCaseResponse,
   StatusResponse,
-  UpdateStatusRequest,
 } from "@tinker/checker/api";
 
 export class CheckerApiError extends Error {
@@ -104,12 +109,37 @@ export class CheckerClient {
     return this.request<ListCasesResponse>("GET", "/v1/cases");
   }
 
-  getCase(id: string): Promise<GetCaseResponse> {
-    return this.request<GetCaseResponse>("GET", `/v1/cases/${encodeURIComponent(id)}`);
+  /** The reviewer queue (FP4): every case with its status. */
+  queue(status?: CaseStatus): Promise<QueueResponse> {
+    const qs = status ? `?${new URLSearchParams({ status }).toString()}` : "";
+    return this.request<QueueResponse>("GET", `/v1/queue${qs}`);
   }
 
-  evaluate(body: EvaluateRequest): Promise<EvaluateResponse> {
-    return this.request<EvaluateResponse>("POST", "/v1/evaluate", body);
+  /** Add a pasted case to the queue. */
+  createCase(body: CreateCaseRequest): Promise<CreateCaseResponse> {
+    return this.request<CreateCaseResponse>("POST", "/v1/cases", body);
+  }
+
+  caseDetail(id: string): Promise<CaseDetailResponse> {
+    return this.request<CaseDetailResponse>("GET", `/v1/cases/${encodeURIComponent(id)}`);
+  }
+
+  /** Start a background run; poll job() until it finishes. */
+  runCase(id: string): Promise<RunCaseResponse> {
+    return this.request<RunCaseResponse>("POST", `/v1/cases/${encodeURIComponent(id)}/run`);
+  }
+
+  job(id: string): Promise<GetJobResponse> {
+    return this.request<GetJobResponse>("GET", `/v1/jobs/${encodeURIComponent(id)}`);
+  }
+
+  /** Approve (the action runs) or override (it never runs) the case's newest evaluation. */
+  decide(caseId: string, body: DecisionRequest): Promise<DecisionResponse> {
+    return this.request<DecisionResponse>(
+      "POST",
+      `/v1/cases/${encodeURIComponent(caseId)}/decision`,
+      body,
+    );
   }
 
   listEvaluations(limit = 50, offset = 0): Promise<ListEvaluationsResponse> {
@@ -119,15 +149,6 @@ export class CheckerClient {
 
   getEvaluation(id: string): Promise<GetEvaluationResponse> {
     return this.request<GetEvaluationResponse>("GET", `/v1/evaluations/${encodeURIComponent(id)}`);
-  }
-
-  updateStatus(id: string, status: UpdateStatusRequest["status"]): Promise<GetEvaluationResponse> {
-    const body: UpdateStatusRequest = { status };
-    return this.request<GetEvaluationResponse>(
-      "PATCH",
-      `/v1/evaluations/${encodeURIComponent(id)}/status`,
-      body,
-    );
   }
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {

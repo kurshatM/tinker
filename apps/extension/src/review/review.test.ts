@@ -63,15 +63,15 @@ describe("CheckerClient", () => {
   it("maps HTTP errors using the server's error message", async () => {
     const client = new CheckerClient("https://c.example", {
       fetch: (async () =>
-        new Response(JSON.stringify({ error: "status is already approved" }), {
+        new Response(JSON.stringify({ error: "This evaluation was already approved." }), {
           status: 409,
         })) as unknown as typeof fetch,
     });
     const err = (await client
-      .updateStatus("abc", "rejected")
+      .decide("case-001", { evaluationId: "abc", decision: "approve" })
       .catch((e: unknown) => e)) as CheckerApiError;
     expect(err.status).toBe(409);
-    expect(err.message).toBe("Conflict: status is already approved");
+    expect(err.message).toBe("Conflict: This evaluation was already approved.");
   });
 
   it("describeHttpError falls back to the status when the body has no error", () => {

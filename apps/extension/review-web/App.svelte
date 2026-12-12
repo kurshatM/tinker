@@ -1,7 +1,7 @@
 <!--
-  Reviewer page, standalone web build (Tinker Checker FP3 alpha). apps/server
+  Reviewer page, standalone web build (Tinker Checker FP4). apps/server
   serves it at /, so it calls /v1 on the origin it was loaded from: no server
-  URL to configure and no CORS. Same Run, History and outcome views as the
+  URL to configure and no CORS. Same queue and case views as the
   extension's review page (entrypoints/review/App.svelte); the difference is
   that the access token is typed in here and kept in this browser's
   localStorage (src/review/web-token.ts) instead of extension storage.
@@ -10,9 +10,8 @@
   import type { PolicySummary, StatusResponse } from "@tinker/checker/api";
   import ScrollRod from "@tinker/ui/components/ScrollRod.svelte";
   import { onMount } from "svelte";
+  import QueueTab from "../src/review/QueueTab.svelte";
   import { CheckerApiError, CheckerClient, errorMessage } from "../src/review/api-client.js";
-  import HistoryTab from "../src/review/HistoryTab.svelte";
-  import RunTab from "../src/review/RunTab.svelte";
   import {
     WEB_TOKEN_KEY,
     clearWebToken,
@@ -28,7 +27,6 @@
   let policy = $state<PolicySummary | null>(null);
   let status = $state<StatusResponse | null>(null);
   let statusError = $state("");
-  let tab = $state<"run" | "history">("run");
 
   let settingsOpen = $state(false);
   let tokenDraft = $state("");
@@ -97,11 +95,11 @@
   <main class="paper">
     <header class="row">
       <div>
-        <h1>Tinker Checker <span class="muted sub">Reviewer · FP3 alpha</span></h1>
+        <h1>Tinker Checker <span class="muted sub">Reviewer · FP4</span></h1>
         <div class="small muted">
           Grades Tinker's generated CSS/JS against policy v{policy?.version ?? status?.policyVersion ?? "?"}.
-          Evaluates T4 Security and T2 Collateral damage; T1/T3 cases come back as <em>unsupported</em>.
-          Actions are proposed, never executed.
+          {#if status}Evaluates {status.scope.evaluated.join(" and ")}{#if status.scope.unsupported.length}; {status.scope.unsupported.join("/")} cases come back as <em>unsupported</em>{/if}.{/if}
+          Every proposed action waits for a reviewer: it runs only when you approve it.
         </div>
       </div>
       <span class="spacer"></span>
@@ -168,18 +166,7 @@
         <div class="warn-box small">Database problem: {status.databaseError ?? "unknown"}. Runs and history will fail until it's fixed.</div>
       {/if}
 
-      <div class="tabs" role="tablist">
-        <button role="tab" class:active={tab === "run"} aria-selected={tab === "run"} onclick={() => (tab = "run")}>Run</button>
-        <button role="tab" class:active={tab === "history"} aria-selected={tab === "history"} onclick={() => (tab = "history")}>History</button>
-      </div>
-
-      <!-- Keep RunTab mounted so an in-flight run and its result survive tab switches. -->
-      <div hidden={tab !== "run"}>
-        <RunTab {client} {policy} />
-      </div>
-      {#if tab === "history"}
-        <HistoryTab {client} {policy} />
-      {/if}
+      <QueueTab {client} {policy} />
     {/if}
   </main>
   <ScrollRod side="right" />
@@ -207,15 +194,4 @@
   .server { margin: 6px 0; }
   .setup { border-left: 4px solid var(--rv-accent); margin-bottom: 14px; }
   .setup input { font-family: var(--rv-mono); }
-  .tabs { display: flex; gap: 2px; border-bottom: 2px solid var(--rv-rule); margin: 14px 0 12px; }
-  .tabs button {
-    background: transparent;
-    color: var(--rv-ink-2);
-    border-radius: 3px 3px 0 0;
-    border-bottom: 3px solid transparent;
-    margin-bottom: -2px;
-    font-size: 14px;
-  }
-  .tabs button:hover:not(:disabled) { background: #f4efe8; color: var(--rv-ink); }
-  .tabs button.active { color: var(--rv-ink); border-bottom-color: var(--rv-accent); }
 </style>

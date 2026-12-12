@@ -1,17 +1,24 @@
 <!--
   OutcomeView.svelte — renders one persisted evaluation (EvaluationRecord):
-  verdict banner, cited rules + rationale, routing decision, proposed action
-  with Approve/Reject (status only), findings, evidence, trace, meta.
-  Shared by the Run tab (fresh result) and the History detail view.
+  verdict banner, cited rules + rationale, the precedents the Adjudicator
+  received, routing decision, proposed action (with the reviewer's decision
+  panel passed in as a snippet), findings, evidence with its source (tool and
+  agent), trace, meta. Used by CaseView.
+
+  Every string here comes from the case or a model and is rendered with
+  {text} interpolation, which escapes it; raw-HTML rendering is never used.
+  review-render.test.ts checks that.
 -->
 <script lang="ts">
   import type {
     EvaluationRecord,
     EvidenceItem,
+    Execution,
     PolicySummary,
+    PrecedentView,
     Verdict,
   } from "@tinker/checker/api";
-  import { type CheckerClient, errorMessage } from "./api-client.js";
+  import type { Snippet } from "svelte";
   import {
     ACTION_TEXT,
     STATUS_TEXT,
@@ -28,13 +35,16 @@
   let {
     record,
     policy,
-    client,
-    onUpdated,
+    precedents = [],
+    execution = null,
+    decisionPanel,
   }: {
     record: EvaluationRecord;
     policy: PolicySummary | null;
-    client: CheckerClient;
-    onUpdated?: (record: EvaluationRecord) => void;
+    precedents?: PrecedentView[];
+    execution?: Execution | null;
+    /** The reviewer's Approve / Override controls (DecisionPanel). */
+    decisionPanel?: Snippet;
   } = $props();
 
   const verdict = $derived<Verdict>(
@@ -55,26 +65,6 @@
   const evidenceById = $derived(
     new Map<string, EvidenceItem>(record.evidence.map((e: EvidenceItem) => [e.id, e])),
   );
-
-  // Approve / Reject — two-step: click, then confirm.
-  let pendingDecision = $state<"approved" | "rejected" | null>(null);
-  let saving = $state(false);
-  let decisionError = $state("");
-
-  async function confirmDecision() {
-    if (!pendingDecision) return;
-    saving = true;
-    decisionError = "";
-    try {
-      const res = await client.updateStatus(record.id, pendingDecision);
-      pendingDecision = null;
-      onUpdated?.(res.evaluation);
-    } catch (err) {
-      decisionError = errorMessage(err);
-    } finally {
-      saving = false;
-    }
-  }
 
   function evAnchor(id: string): string {
     return `ev-${record.id}-${id}`;
@@ -143,6 +133,31 @@
     {/if}
     <h3 class="mt">Rationale</h3>
     <p class="prewrap">{noCleanWording(verdict.rationale || record.rationale)}</p>
+  </section>
+
+  <!-- Precedents -->
+  <section class="card precedents">
+    <h3>Past decisions the Adjudicator received ({precedents.length})</h3>
+    {#if precedents.length}
+      <table class="grid">
+        <thead><tr><th>Case</th><th>Decision</th><th>Rules</th><th>Similarity</th><th>Reviewer's note</th></tr></thead>
+        <tbody>
+          {#each precedents as p, i (i)}
+            <tr>
+              <td class="mono">{p.caseId}</td>
+              <td>{p.verdict}</td>
+              <td>{#each p.rules as r (r)}<span class="rule-chip" title={ruleTitle(policy, r)}>{r}</span>{/each}</td>
+              <td class="mono">{Number.isFinite(p.similarity) ? p.similarity.toFixed(2) : "—"}</td>
+              <td class="small prewrap">{p.note}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {:else if routing.skipped.some((s) => s.agent === "precedent_retriever")}
+      <p class="muted small">Not consulted: no rule was violated or unverified, so there was nothing to look up.</p>
+    {:else}
+      <p class="muted small">The Precedent Retriever found no similar past decision.</p>
+    {/if}
   </section>
 
   <!-- Routing decision -->
@@ -233,7 +248,13 @@
   <section class="card action">
     <div class="row">
       <h3>Proposed action</h3>
-      <span class="badge proposed-only">Proposed only — not executed</span>
+      {#if record.status === "proposed"}
+        <span class="badge awaiting-approval">Waiting for reviewer approval: not run</span>
+      {:else if record.status === "approved"}
+        <span class="badge action-ran">Approved: {execution ? `action ${execution.status === "succeeded" ? "ran" : execution.status}` : "action ran"}</span>
+      {:else}
+        <span class="badge action-not-run">Overridden by the reviewer: never run</span>
+      {/if}
     </div>
     <div class="action-label">
       {action.label}
@@ -251,7 +272,7 @@
     {/if}
 
     {#if action.regenerate}
-      <h4>Regenerate request (would be sent to the generator — not sent)</h4>
+      <h4>Regenerate request (sent only if a reviewer approves)</h4>
       <div class="small">
         Attempt {action.regenerate.attempt} of {action.regenerate.maxAttempts} ·
         failing rules:
@@ -269,41 +290,14 @@
     {/if}
 
     {#if action.consent}
-      <h4>Consent prompt (would name — not shown to anyone)</h4>
+      <h4>Consent prompt (shown to the user only if a reviewer approves)</h4>
       <div class="small">Destinations: <span class="mono">{action.consent.destinations.join(", ") || "—"}</span></div>
       <div class="small">Data read: <span class="mono">{action.consent.dataRead.join(", ") || "—"}</span></div>
     {/if}
 
-    <div class="decision">
-      {#if record.status === "proposed"}
-        {#if pendingDecision}
-          <div class="confirm">
-            <div>
-              Record this evaluation as <strong>{pendingDecision}</strong>?
-            </div>
-            <div class="small muted">
-              This only updates the review status in the database. Nothing is injected, saved, regenerated, or blocked.
-            </div>
-            <div class="row">
-              <button onclick={confirmDecision} disabled={saving}>{saving ? "Saving…" : `Confirm ${pendingDecision === "approved" ? "approve" : "reject"}`}</button>
-              <button class="secondary" onclick={() => (pendingDecision = null)} disabled={saving}>Cancel</button>
-            </div>
-          </div>
-        {:else}
-          <div class="row">
-            <button onclick={() => (pendingDecision = "approved")}>Approve…</button>
-            <button class="secondary" onclick={() => (pendingDecision = "rejected")}>Reject…</button>
-            <span class="small muted">Records the reviewer decision only; the action is never executed.</span>
-          </div>
-        {/if}
-        {#if decisionError}<div class="error-box">{decisionError}</div>{/if}
-      {:else}
-        <div class="small">
-          Reviewer decision recorded: <span class="badge {record.status}">{record.status}</span>
-          {#if record.statusUpdatedAt}<span class="muted"> · {formatDate(record.statusUpdatedAt)}</span>{/if}
-        </div>
-      {/if}
-    </div>
+    {#if decisionPanel}
+      <div class="decision">{@render decisionPanel()}</div>
+    {/if}
   </section>
 
   <!-- Findings -->
@@ -350,9 +344,8 @@
           <li id={evAnchor(e.id)} class:hl={highlighted === e.id}>
             <div class="row">
               <span class="mono strong">{e.id}</span>
-              <span class="mono small">{e.tool}</span>
-              <span class="small muted">{agentName(e.agent)}</span>
-              <span class="badge neutral">{e.source}</span>
+              <span class="small">Source: <span class="mono">{e.tool}</span> · {agentName(e.agent)}</span>
+              <span class="badge neutral" title={e.source === "recorded" ? "From the evidence recorded with the case" : "Computed by the checker"}>{e.source}</span>
               {#if e.redacted}<span class="badge redacted" title="Page text was withheld from the Code Auditor; only location metadata was passed on.">redacted</span>{/if}
             </div>
             <div class="small">{e.summary}</div>
@@ -429,8 +422,7 @@
   .features td:first-child { width: 220px; color: var(--rv-ink-2); }
   .action-label { font-size: 17px; margin: 6px 0; }
   .decision { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--rv-rule); }
-  .confirm { border: 1px solid var(--rv-amber); background: #fbf5e8; padding: 10px 12px; border-radius: 3px; }
-  .confirm .row { margin-top: 8px; }
+  .precedents { border-left: 4px solid var(--rv-indigo); }
   ul.evidence { list-style: none; margin: 0; padding: 0; }
   ul.evidence li { padding: 8px 0; border-bottom: 1px solid var(--rv-rule); transition: background 0.3s; }
   ul.evidence li.hl { background: #fdeee8; }
