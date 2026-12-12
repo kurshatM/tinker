@@ -11,10 +11,10 @@ This file is the running log and task list. A later session should be able to re
 | 0b | Review Pranav's PR #1 → `docs/fp4/pr-review-pranav.md` | done (2 blockers) |
 | 1 | API contract → `docs/fp4/api-contract.md` | done (draft 1; open questions for Part 1/2) |
 | 2 | Reviewer interface (queue, case detail, approve/override, background runs, restart recovery, tests) | done (stubs for Part 1/2 pieces) |
-| 3 | Deployment (fp4 builds; Render steps) | done locally; **you** switch the Render branch (steps below) |
+| 3 | Deployment (fp4 builds; Render steps) | done: Render deploys `fp4` (switched by you 2026-12-12; checked below) |
 | 4a | README + `.env.example` | done |
 | 4b | Secret scan (history + tree), report only | done: no real secrets found |
-| 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding |
+| 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding (`scripts/seed-deployed.mjs` ready; needs the deployed token locally) |
 | 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready (`scripts/package-submission.sh`); blocked: waiting for merges |
 
 ## Blocked on teammates
@@ -116,11 +116,12 @@ check for the real values in the local `apps/server/.env`.
 
 ## Needs the user
 
-- Render: switch `tinker-sw0s` to branch `fp4` (steps above). Optionally truncate the old FP3 rows first.
-- **GitHub repo is PRIVATE** (`gh repo view`): graders can't open the repo link. Make it public, or add the
-  graders/TAs as collaborators, before submitting.
-- **Approve seeding** (12 runs, ≤ 24 model calls, about $1–1.50) once `fp4` is deployed; plan in
-  `docs/fp4/report-part3.md` → "Seeding plan". I can't seed it myself without the deployed token.
+- ~~Render: switch `tinker-sw0s` to branch `fp4`~~ done 2026-12-12.
+- ~~GitHub repo is private~~ made public 2026-12-12.
+- Seeding approved 2026-12-12 (12 runs, ≤ 24 model calls, about $1–1.50). **Blocked on the token:** the
+  deployed `CHECKER_API_TOKEN` exists only in Render, and there's no local copy. Add
+  `CHECKER_DEPLOY_TOKEN=<token>` to `apps/server/.env` (gitignored) and I'll run
+  `node scripts/seed-deployed.mjs --dry-run` (free) and then `--confirm`.
 - Put the access token in the Canvas submission comment (not in the report).
 - Optional: start Docker (`colima start`) so the image build and the Postgres store test can run locally:
   `docker build -f apps/server/Dockerfile -t tinker-checker-server .` and the `TEST_DATABASE_URL` test.
@@ -132,6 +133,25 @@ check for the real values in the local `apps/server/.env`.
 - Gotcha: `biome check --write` on `.svelte` files turns template-assigned `$state` lets into `const` (breaks the page). Only pass `.ts` paths to biome --write.
 - The Drizzle store hasn't run against a real Postgres yet (no local Docker). Run `apps/server/src/review/drizzle-store.test.ts` with `TEST_DATABASE_URL` once Docker is available, or check on Render after deploy.
 - Local Docker (colima) is not running, so there's no local Postgres. Starting it is outside the repo, so tests are database-free; a Postgres-backed test runs only when `TEST_DATABASE_URL` is set.
+
+## Deployed check (2026-12-12, after the branch switch; free, no token)
+
+- `GET /health` → 200 `{"ok":true}`. `GET /` serves the FP4 page (bundle has "Reviewer · FP4" and `/v1/queue`).
+- `GET /v1/queue` with no token → 401 (the gate holds).
+- `gh repo view` → PUBLIC.
+
+## Seeding script
+
+`scripts/seed-deployed.mjs` follows the report's seeding plan through the public API only:
+- custom cases are added with `POST /v1/cases`, which is idempotent (the id is a content hash);
+- runs are sequential, at most 12; a case that already has an evaluation is reused, not re-run;
+- it stops at the first failed run or one stuck over 6 min;
+- case-095 is approved; case-108 is overridden only if the live proposal still cites R2.2 plus something else and is overridable;
+- case-065's precedents are checked for case-108;
+- results go to `docs/fp4/seed-run.json`.
+Tested against a local server (real app, in-memory store, fake model; nothing billed): 12 runs, approve ran
+the stub once, the override was saved, case-065 listed case-108 at similarity 0.5, and a second invocation
+started 0 runs.
 
 ## Packaging (4d)
 
