@@ -3,6 +3,55 @@
 Owner: Kurshat. Branch: `fp4` (from `fp3-alpha` @ 10b8a2c, pushed to origin).
 This file is the running log and task list. A later session should be able to resume from it.
 
+## Resume here (seeding waits for the frozen system)
+
+Decision (Kurshat, 2026-12-12): **don't seed until Parts 1 and 2 are merged into `fp4` and the system is
+frozen**, so the seeded results come from the final system. Work through these steps in order:
+
+1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
+   - [ ] Pranav, PR #1 (`eval-harness`): retargeted from `main` to `fp4`, with the two blockers fixed (see `docs/fp4/pr-review-pranav.md`) and the saved results (`results/runs.jsonl`, `tables.md`) committed.
+   - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
+   - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
+   - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
+     - `RunCase` default in `apps/server/src/review/services.ts` → `run_case`;
+     - `IActionExecutor` → Part 2's write tool (`kind: "live"`);
+     - `precedents` → Part 2's store.
+     Then re-check `docs/fp4/api-contract.md`'s open questions.
+   - [ ] With no API key (`env | grep -c ANTHROPIC` → 0): `pnpm -r test`, `pnpm -r typecheck`, `pnpm --filter @tinker/server build`, `pnpm --filter @tinker/extension build:review-web`.
+2. **Freeze.**
+   - [ ] Tell the team `fp4` is frozen. Every push to `fp4` redeploys Render, and a redeploy in the middle of a run marks that run failed.
+   - [ ] Wait for the Render deploy of the final commit to go live. `GET /` should serve the new bundle.
+3. **Re-run the fake-model seeding test against the merged code** (free: no key, no network, no database).
+   - [ ] Start the test server:
+     ```
+     cd apps/server && CHECKER_API_TOKEN=local-seed-test-0123456789abcdef0123456789 npx tsx scripts/seed-test-server.ts
+     ```
+   - [ ] In a second shell, from the repo root:
+     ```
+     CHECKER_API_TOKEN=local-seed-test-0123456789abcdef0123456789 node scripts/seed-deployed.mjs --base=http://127.0.0.1:3918 --confirm --out=/tmp/seed-local.json
+     ```
+   - [ ] Expect 12 runs, case-095 approved with the action run once, the case-108 override saved, case-065 listing case-108 as a precedent, and `done: 12 runs started`. A second invocation should report `0 runs started`.
+   - [ ] If Parts 1 or 2 changed `createApp`'s dependencies, the model reply shapes or the routes, update `apps/server/scripts/seed-test-server.ts` and/or `scripts/seed-deployed.mjs` first. The test server is not type-checked.
+   - [ ] If the real write tool replaced the stub, the test server needs a fake executor, so it never calls Part 2's live tool.
+4. **Clean the deployed database** (a dashboard change: Kurshat does it).
+   - [ ] Before seeding, remove the stale FP3 rows found on 2026-12-12 (see "Deployed queue check" below). Otherwise the script reuses case-001's FP3 result instead of running it on the final system. Neon → SQL Editor:
+     `truncate action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
+     plus any tables Part 2 adds for decisions or precedents. Keep any starting precedents Part 2 seeds on purpose, after checking with Weijia.
+5. **Free check of the deployed app.**
+   - [ ] `node scripts/seed-deployed.mjs --dry-run`. It uses the token from `CHECKER_DEPLOY_TOKEN` in `apps/server/.env` and only sends GET requests.
+   - [ ] Expect `not_run` for every case, and "would run" for all 12 seed rows.
+6. **Seed** (spends API credit).
+   - [ ] Re-estimate the cost if Part 1 changed how many model calls a run makes. The FP3 figure is ≤ 24 calls for 12 runs, about $1–1.50.
+   - [ ] Confirm the call count and cost with Kurshat.
+   - [ ] `node scripts/seed-deployed.mjs --confirm`. Push nothing while it runs.
+   - [ ] If it stops, read the reason. Re-running is safe: finished cases are reused, not re-run.
+7. **After seeding.**
+   - [ ] Commit `docs/fp4/seed-run.json`.
+   - [ ] Fill in the "[after seeding]" parts of `docs/fp4/report-part3.md`, compare each seeded row with the grading table's Expected column, and take screenshots of the two oversight examples.
+   - [ ] Kurshat: put the token in the Canvas submission comment, never in the report or repo.
+8. **Final zip.**
+   - [ ] `scripts/package-submission.sh fp4 tinker-checker-fp4.zip`. It must print `CHECK PASSED`, including the eval scripts and saved results.
+
 ## Task list
 
 | # | Task | Status |
@@ -14,7 +63,7 @@ This file is the running log and task list. A later session should be able to re
 | 3 | Deployment (fp4 builds; Render steps) | done: Render deploys `fp4` (switched by you 2026-12-12; checked below) |
 | 4a | README + `.env.example` | done |
 | 4b | Secret scan (history + tree), report only | done: no real secrets found |
-| 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding (`scripts/seed-deployed.mjs` ready; needs the deployed token locally) |
+| 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding, which is deferred to after the freeze ("Resume here") |
 | 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready (`scripts/package-submission.sh`); blocked: waiting for merges |
 
 ## Blocked on teammates
@@ -118,10 +167,10 @@ check for the real values in the local `apps/server/.env`.
 
 - ~~Render: switch `tinker-sw0s` to branch `fp4`~~ done 2026-12-12.
 - ~~GitHub repo is private~~ made public 2026-12-12.
-- Seeding approved 2026-12-12 (12 runs, ≤ 24 model calls, about $1–1.50). **Blocked on the token:** the
-  deployed `CHECKER_API_TOKEN` exists only in Render, and there's no local copy. Add
-  `CHECKER_DEPLOY_TOKEN=<token>` to `apps/server/.env` (gitignored) and I'll run
-  `node scripts/seed-deployed.mjs --dry-run` (free) and then `--confirm`.
+- Deployed token: added to `apps/server/.env` as `CHECKER_DEPLOY_TOKEN` (gitignored) on 2026-12-12.
+- **Seeding is deferred** until Parts 1 and 2 are merged and `fp4` is frozen (see "Resume here"). Re-confirm
+  the call count and cost before running it.
+- Before seeding: truncate the stale FP3 rows in Neon ("Resume here", step 4).
 - Put the access token in the Canvas submission comment (not in the report).
 - Optional: start Docker (`colima start`) so the image build and the Postgres store test can run locally:
   `docker build -f apps/server/Dockerfile -t tinker-checker-server .` and the `TEST_DATABASE_URL` test.
@@ -140,6 +189,17 @@ check for the real values in the local `apps/server/.env`.
 - `GET /v1/queue` with no token → 401 (the gate holds).
 - `gh repo view` → PUBLIC.
 
+## Deployed queue check (2026-12-12; free: GET requests only, nothing run or decided)
+
+`node scripts/seed-deployed.mjs --dry-run` against https://tinker-sw0s.onrender.com:
+- `/v1/status`: database ok, model `claude-opus-5-5`, LLM configured, policy 1.1, 120 corpus cases, scope T4+T2.
+- Queue: 120 cases: 118 not run, 1 awaiting review, 1 closed. No custom cases yet.
+- Two leftover FP3 evaluations, both made by FP3 code before the FP4 tables existed (no job, decision or execution record):
+  - **case-001** (a seed row): closed. FP3 evaluation `ba01c36c…`, created 2026-12-03, verdict unsupported → escalate, status set to approved through FP3's old status endpoint. As things stand, the seeding script would **reuse** it, not run it, so this row wouldn't come from the final system. Truncate before seeding.
+  - **case-061** (a **golden** case): awaiting review. FP3 evaluation `87d2bb6d…`, created 2026-11-30, violation T4 R4.1 + R4.5 → block. It isn't a precedent, because it has no decision, and the eval harness uses its own in-memory store. But graders would see it in the queue, and deciding it would make a golden case a precedent in the deployed store. Truncate before seeding.
+- Plan check: 11 seed rows would run; case-001 would be reused, for the reason above. Nothing was added, run or decided.
+- The fake-model test server is now in the repo (`apps/server/scripts/seed-test-server.ts`). A run with it passed: 12 runs, approve ran once, override saved, case-065 → case-108 precedent at 0.5.
+
 ## Seeding script
 
 `scripts/seed-deployed.mjs` follows the report's seeding plan through the public API only:
@@ -149,7 +209,7 @@ check for the real values in the local `apps/server/.env`.
 - case-095 is approved; case-108 is overridden only if the live proposal still cites R2.2 plus something else and is overridable;
 - case-065's precedents are checked for case-108;
 - results go to `docs/fp4/seed-run.json`.
-Tested against a local server (real app, in-memory store, fake model; nothing billed): 12 runs, approve ran
+Tested against `apps/server/scripts/seed-test-server.ts` (real app, in-memory store, fake model; nothing billed): 12 runs, approve ran
 the stub once, the override was saved, case-065 listed case-108 at similarity 0.5, and a second invocation
 started 0 runs.
 
