@@ -415,3 +415,7 @@ export interface ApiError {
   error: string;
   detail?: unknown;
 }
+
+// ─── FP4 reviewer API (queue, jobs, decisions) ─────────────────────────────
+
+export * from "./review-api.js";

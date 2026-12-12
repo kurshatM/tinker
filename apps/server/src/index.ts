@@ -1,5 +1,5 @@
 // Server entrypoint. Hono app + Node listener.
-// Routes: /health (open), the Tinker Checker routes under /v1 (FP3), which
+// Routes: /health (open), the Tinker Checker routes under /v1 (FP3 + FP4 review), which
 // all require Authorization: Bearer <CHECKER_API_TOKEN>, and the reviewer page
 // at / (static, open; it asks the reviewer for the token).
 
@@ -8,12 +8,16 @@ import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { type TokenConfig, readTokenConfig, requireBearerToken } from "./checker/auth.js";
+import { buildReviewServices } from "./review/services.js";
 import type { CheckerRouteDeps } from "./routes/checker.js";
 import { checkerRoutes } from "./routes/checker.js";
 import { health } from "./routes/health.js";
 import { BUILD_HINT, findReviewWebDir, hasReviewPage, reviewPage } from "./routes/review-page.js";
+import { type ReviewRouteDeps, reviewRoutes } from "./routes/review.js";
 
 export interface AppDeps {
+  /** Called with the reviewer services once they're built (tests use it to await runs). */
+  onReviewServices?: (services: ReviewRouteDeps) => void;
   /** Checker wiring; defaults to env-based production wiring. */
   checker?: CheckerRouteDeps;
   /** Extra allowed CORS origins (exact match). Extension origins are always allowed. */
@@ -39,7 +43,7 @@ export async function createApp(deps: AppDeps = {}): Promise<Hono> {
     cors({
       origin: (origin) =>
         EXTENSION_ORIGIN.test(origin) || extraOrigins.includes(origin) ? origin : null,
-      allowMethods: ["GET", "POST", "PATCH", "OPTIONS"],
+      allowMethods: ["GET", "POST", "OPTIONS"],
       allowHeaders: ["Content-Type", "Authorization"],
       maxAge: 600,
     }),
@@ -50,7 +54,22 @@ export async function createApp(deps: AppDeps = {}): Promise<Hono> {
   );
   app.use("/v1/*", requireBearerToken(token));
   const checker = deps.checker ?? (await import("./checker/wiring.js")).defaultCheckerDeps();
+  // Boot recovery: runs live in this process, so any run or approved action
+  // left in flight by the previous process can't finish. Mark them, never re-run.
+  try {
+    const r = await checker.store.recoverInterrupted();
+    if (r.failedJobs || r.interruptedExecutions) {
+      console.warn(
+        `[review] restart recovery: ${r.failedJobs} run(s) marked failed, ${r.interruptedExecutions} approved action(s) marked interrupted`,
+      );
+    }
+  } catch (err) {
+    console.warn(`[review] restart recovery skipped: ${(err as Error).message}`);
+  }
+  const review = buildReviewServices(checker);
+  deps.onReviewServices?.(review);
   app.route("/v1", checkerRoutes(checker));
+  app.route("/v1", reviewRoutes(review));
   // Last, so the static page never shadows /health or /v1.
   app.route(
     "/",

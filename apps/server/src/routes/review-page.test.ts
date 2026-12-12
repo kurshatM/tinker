@@ -1,13 +1,13 @@
 // The reviewer page at /: served from a temp folder shaped like the Vite build,
-// next to the real /health and /v1 routes (fake model, in-memory repository).
+// next to the real /health and /v1 routes (fake model, in-memory store).
 
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeGraderLlm, loadCorpus, loadPolicy } from "@tinker/checker";
 import { afterAll, describe, expect, it } from "vitest";
-import { InMemoryEvaluationRepository } from "../checker/evaluation-repo.js";
 import { createApp } from "../index.js";
+import { InMemoryReviewStore } from "../review/memory-store.js";
 import { BUILD_HINT, REVIEW_PAGE_CSP, findReviewWebDir } from "./review-page.js";
 
 const TOKEN = "test-token-0123456789abcdef0123456789abcdef";
@@ -26,7 +26,7 @@ function app(reviewWebDir: string | null) {
     corsOrigins: [],
     reviewWebDir,
     checker: {
-      repo: new InMemoryEvaluationRepository(),
+      store: new InMemoryReviewStore(),
       llm: new FakeGraderLlm(() => ({})),
       llmConfigured: false,
       model: "fake-model",
