@@ -14,7 +14,7 @@ This file is the running log and task list. A later session should be able to re
 | 3 | Deployment (fp4 builds; Render steps) | done locally; **you** switch the Render branch (steps below) |
 | 4a | README + `.env.example` | done |
 | 4b | Secret scan (history + tree), report only | done: no real secrets found |
-| 4c | Report draft → `docs/fp4/report-part3.md` | todo |
+| 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding |
 | 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | blocked: waiting for merges |
 
 ## Blocked on teammates
@@ -76,6 +76,21 @@ No new runtime dependencies.
 7. **Rollback:** set the branch back to `fp3-alpha` and deploy. FP3 code ignores the new tables, so the
    0002 migration doesn't need undoing.
 
+## Report and grading cases (Step 4c)
+
+- Draft: `docs/fp4/report-part3.md` (app/repo links; Human Oversight and Precedents; Test Cases for Grading).
+- The corpus has **no injection case and no ambiguous case outside the golden set** (all 8 injection and
+  all 15 ambiguous cases are golden). Injection rows use two custom cases built on non-golden case-075
+  (`docs/fp4/grading-cases/inj-followed.json`, `inj-ignored.json`); the "tool fails" row adds
+  `no-evidence.json`. Checked deterministically (no model): inj-followed → Violation T4 R4.1, R4.2, R4.5,
+  Block, not overridable; no-evidence → Inconclusive T2; inj-ignored detects the planted text (its clean
+  verdict needs the model).
+- Rejection pairs chosen so the reviewer *corrects a real agent mistake* (matches the corpus label):
+  case-108 → case-065 (model double-counts clipped/covered text as R2.3; seeded R2.2 only) and
+  case-120 → case-097 (`innerHTML` rebuild detaches the lazy loader, R2.1). Precedent scores on the saved
+  run's findings: 0.33 and 0.50 (min 0.25). case-089 was rejected as a demo: its R2.2 finding is correct.
+- No non-golden case gave **Hold for consent** in the saved run; noted as not covered.
+
 ## Secret scan (Step 4b, 2026-12-12)
 
 Report only; history not rewritten. Scope: all 53 commits on every local and remote branch
@@ -102,6 +117,11 @@ check for the real values in the local `apps/server/.env`.
 ## Needs the user
 
 - Render: switch `tinker-sw0s` to branch `fp4` (steps above). Optionally truncate the old FP3 rows first.
+- **GitHub repo is PRIVATE** (`gh repo view`): graders can't open the repo link. Make it public, or add the
+  graders/TAs as collaborators, before submitting.
+- **Approve seeding** (12 runs, ≤ 24 model calls, about $1–1.50) once `fp4` is deployed; plan in
+  `docs/fp4/report-part3.md` → "Seeding plan". I can't seed it myself without the deployed token.
+- Put the access token in the Canvas submission comment (not in the report).
 - Optional: start Docker (`colima start`) so the image build and the Postgres store test can run locally:
   `docker build -f apps/server/Dockerfile -t tinker-checker-server .` and the `TEST_DATABASE_URL` test.
 
