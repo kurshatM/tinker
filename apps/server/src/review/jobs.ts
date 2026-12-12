@@ -5,7 +5,7 @@
 
 import type { IPrecedentStore } from "@tinker/checker";
 import type { CaseInput, EvaluationResult, Job } from "@tinker/checker/api";
-import type { ReviewStore } from "./store.js";
+import { RESTART_JOB_ERROR, type ReviewStore } from "./store.js";
 
 /** Part 1's run_case: one case in, one evaluation out (docs/fp4/api-contract.md). */
 export type RunCase = (
@@ -26,6 +26,8 @@ export class JobRunner {
   private readonly inflight = new Set<Promise<void>>();
   /** Cases between "checked it's free" and "job row written" (closes a double-click race). */
   private readonly claiming = new Set<string>();
+  /** Jobs this process created and hasn't finished. Any other queued/running job is an orphan. */
+  private readonly owned = new Set<string>();
 
   constructor(
     private readonly store: ReviewStore,
@@ -44,16 +46,22 @@ export class JobRunner {
       const a = await this.store.caseActivityFor(caseId);
       const job = a.latestJob;
       if (job && (job.status === "queued" || job.status === "running")) {
-        return { ok: false, reason: "busy", jobId: job.id };
+        if (this.owned.has(job.id)) return { ok: false, reason: "busy", jobId: job.id };
+        // Left by an earlier process (boot recovery was skipped, e.g. the
+        // database was unreachable at boot). Runs live in-process and there is
+        // one server instance, so nothing will ever finish it.
+        await this.store.failJob(job.id, RESTART_JOB_ERROR);
       }
       const ev = a.latestEvaluation;
       if (ev && ev.status === "proposed") {
         return { ok: false, reason: "awaiting_review", evaluationId: ev.id };
       }
       const created = await this.store.createJob(caseId);
-      const p: Promise<void> = this.process(created.id, input).finally(() =>
-        this.inflight.delete(p),
-      );
+      this.owned.add(created.id);
+      const p: Promise<void> = this.process(created.id, input).finally(() => {
+        this.inflight.delete(p);
+        this.owned.delete(created.id);
+      });
       this.inflight.add(p);
       return { ok: true, job: created };
     } finally {

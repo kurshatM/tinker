@@ -410,6 +410,19 @@ describe("custom cases", () => {
 });
 
 describe("restart recovery", () => {
+  it("a run left running by an earlier process doesn't block the case when boot recovery was skipped", async () => {
+    const store = new InMemoryReviewStore();
+    const { req, idle } = await setup({ store });
+    // Created after boot recovery ran, as if the database came back late.
+    const orphan = await store.createJob("case-075");
+    await store.startJob(orphan.id);
+    const res = await req("/v1/cases/case-075/run", { method: "POST" });
+    expect(res.status).toBe(202);
+    await idle();
+    expect((await store.getJob(orphan.id))?.status).toBe("failed");
+    expect((await detail(req, "case-075")).case.status).toBe("awaiting_review");
+  });
+
   it("fails runs left running, keeps pending reviews and decisions, and never re-runs an action", async () => {
     const store = new InMemoryReviewStore();
     const executor = new SpyExecutor();

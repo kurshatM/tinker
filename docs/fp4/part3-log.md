@@ -11,7 +11,7 @@ This file is the running log and task list. A later session should be able to re
 | 0b | Review Pranav's PR #1 → `docs/fp4/pr-review-pranav.md` | done (2 blockers) |
 | 1 | API contract → `docs/fp4/api-contract.md` | done (draft 1; open questions for Part 1/2) |
 | 2 | Reviewer interface (queue, case detail, approve/override, background runs, restart recovery, tests) | done (stubs for Part 1/2 pieces) |
-| 3 | Deployment (fp4 builds; Render steps) | todo |
+| 3 | Deployment (fp4 builds; Render steps) | done locally; **you** switch the Render branch (steps below) |
 | 4a | README + `.env.example` | todo |
 | 4b | Secret scan (history + tree), report only | todo |
 | 4c | Report draft → `docs/fp4/report-part3.md` | todo |
@@ -42,9 +42,45 @@ Open questions for each are in `docs/fp4/api-contract.md`.
 - **Plain text:** there was no `{@html}` in the FP3 review UI to remove; a test now fails if `{@html}`, `innerHTML`, `outerHTML`, `insertAdjacentHTML` or `document.write` appears in any review source, and server-renders the queue and case views with hostile text in every case/model field.
 - New concurrency limit `CHECKER_MAX_CONCURRENT_RUNS` (default 2) to cap parallel spend.
 
+## Deployment (Step 3)
+
+**Build check (2026-12-12).** Docker isn't running locally (colima stopped; starting it is outside the
+repo), so the image itself wasn't built. Each step of `apps/server/Dockerfile` was run by hand instead:
+`pnpm --filter @tinker/server build` (esbuild bundle, 1.8 MB) and
+`pnpm --filter @tinker/extension build:review-web` both succeed, and the bundled `server.mjs`, started
+from an empty folder with the image's env (`FP2_DIR`, `MIGRATIONS_DIR`, `REVIEW_WEB_DIR`), serves `/health`,
+`/v1/status` and the page at `/`, and fails closed with no database. The Dockerfile needed no change:
+it copies the whole migrations folder (so `0002_fp4_review` ships) and the image runs migrations on boot.
+No new runtime dependencies.
+
+**Render dashboard steps (service `tinker-sw0s`)**, for you to do:
+1. Open the service → **Settings** → **Build & Deploy** → **Branch**: change `fp3-alpha` to `fp4` → **Save Changes**.
+   Leave Dockerfile path (`apps/server/Dockerfile`), build context (`.`) and health check (`/health`) as they are.
+2. **Environment**: no new required variables. Keep `DATABASE_URL`, `ANTHROPIC_API_KEY`, `CHECKER_API_TOKEN`
+   (and `CHECKER_MODEL` / `CORS_ORIGINS` if set). Optional new one: `CHECKER_MAX_CONCURRENT_RUNS`
+   (default 2; max background evaluations at once, which caps parallel spend).
+3. **Manual Deploy** → **Deploy latest commit** (if saving the branch didn't start a deploy).
+4. Watch the deploy log for `Applying migrations…` / `Migrations applied` (creates `run_jobs`,
+   `review_decisions`, `action_executions`, `custom_cases` in Neon) and `listening on`.
+5. Check (no model calls, free):
+   - `curl -s https://tinker-sw0s.onrender.com/health`
+   - `curl -s https://tinker-sw0s.onrender.com/v1/status -H "Authorization: Bearer $TOKEN"` shows `database: "ok"`
+   - `curl -s https://tinker-sw0s.onrender.com/v1/queue -H "Authorization: Bearer $TOKEN" | head -c 300` returns 120+ cases
+   - open the URL, paste the token, and the Queue tab loads.
+   (I assumed the URL is `https://tinker-sw0s.onrender.com`; use the one on the service page.)
+6. **Old FP3 rows:** evaluations saved by FP3 in `case_evaluations` show up in the queue. `proposed` ones
+   appear as *awaiting review*, and approving one would run the (stub) write tool. FP3 `approved`/`rejected`
+   ones appear as *closed* with no decision record, so they aren't precedents. Before grading you may want
+   a clean slate: Neon → SQL Editor → `truncate action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
+   (deletes every saved evaluation; your call).
+7. **Rollback:** set the branch back to `fp3-alpha` and deploy. FP3 code ignores the new tables, so the
+   0002 migration doesn't need undoing.
+
 ## Needs the user
 
-(filled in as found)
+- Render: switch `tinker-sw0s` to branch `fp4` (steps above). Optionally truncate the old FP3 rows first.
+- Optional: start Docker (`colima start`) so the image build and the Postgres store test can run locally:
+  `docker build -f apps/server/Dockerfile -t tinker-checker-server .` and the `TEST_DATABASE_URL` test.
 
 ## Session notes
 

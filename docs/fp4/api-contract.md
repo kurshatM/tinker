@@ -219,7 +219,9 @@ All of this is in Postgres, so pending reviews and past decisions survive a rest
 **On boot** the server marks every `queued` or `running` job as `failed` ("Server restarted while the
 run was in progress"); runs live in the server process, so they can't resume. Any `pending` execution
 becomes `interrupted` and is **not** re-run, so an action never runs twice; the case detail shows it
-for a person to check.
+for a person to check. If the database is unreachable at boot and recovery is skipped, a later
+`POST /v1/cases/:id/run` fails any `queued`/`running` job for that case that this process didn't start
+(one server instance), so an orphaned job never blocks a case.
 
 ## Interfaces the server calls (stubs until Part 1 and Part 2 deliver)
 
