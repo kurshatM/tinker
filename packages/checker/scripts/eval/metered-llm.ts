@@ -9,7 +9,8 @@
  * one user message, `max_tokens`) and reads `usage` from every reply.
  *
  * No response cache is used: every call is real and billed, which keeps the
- * three runs of each case independent.
+ * three runs of each case independent. A process wide spending cap refuses any
+ * request past a set number of calls, retries included.
  *
  * @packageDocumentation
  */
@@ -28,6 +29,30 @@ const API_URL = "https://api.anthropic.com/v1/messages";
  */
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// ─── Spending cap ──────────────────────────────────────────────────────────
+
+/** Prefix of the error returned for a request refused by the spending cap. */
+export const CAP_REACHED = "not sent: spending cap reached";
+
+/** Requests sent in this process so far, retries included. */
+let callsSent = 0;
+/** Most requests this process may send. Unlimited until {@link setCallCap} is called. */
+let callCap = Number.POSITIVE_INFINITY;
+
+/**
+ * Sets the most requests this process may send.
+ *
+ * @remarks
+ * Every attempt counts, including retries, so the cap is a hard ceiling on
+ * spend. Once reached, {@link callMessages} returns a failure starting with
+ * {@link CAP_REACHED} without contacting the API.
+ *
+ * @param n - The cap, for example 200.
+ */
+export function setCallCap(n: number): void {
+  callCap = n;
+}
+
 /**
  * Decides whether a failure was caused by an outage rather than by the system
  * under test.
@@ -35,7 +60,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
  * @remarks
  * The assignment allows rerunning a failed run only when an outage caused it.
  * This is the single definition of "outage" behind the run script's
- * `--retry-outages` option.
+ * `--retry-outages` option. A spending cap refusal is not an outage.
  *
  * @param error - Error message from a call or a run.
  * @returns `true` for rate limits (HTTP 429), server errors (HTTP 5xx), and
@@ -100,11 +125,13 @@ interface MessagesResponse {
  * reply text with its token usage.
  *
  * @remarks
- * Rate limits, server errors, and network failures are retried with
- * exponential backoff (2 s, 4 s, 8 s). Other errors, such as a bad key or no
- * credit, return immediately because retrying cannot fix them. Only text
- * blocks are kept from the reply, and input tokens include any prompt cache
- * reads and writes. A reply cut off at the token cap counts as a failure.
+ * Every attempt first checks the spending cap; a refused attempt returns a
+ * failure without contacting the API. Rate limits, server errors, and network
+ * failures are retried with exponential backoff (2 s, 4 s, 8 s). Other errors,
+ * such as a bad key or no credit, return immediately because retrying cannot
+ * fix them. Only text blocks are kept from the reply, and input tokens include
+ * any prompt cache reads and writes. A reply cut off at the token cap counts
+ * as a failure.
  *
  * @param opts - Connection and retry settings.
  * @param system - System prompt.
@@ -112,10 +139,6 @@ interface MessagesResponse {
  * @param maxTokens - Reply token cap for this call; overrides `opts.maxTokens`.
  * @returns The reply text and usage, or an error and any billed usage. Never
  * throws.
- *
- * @example
- * const r = await callMessages({ apiKey, model }, systemPrompt, caseText);
- * if (r.ok) console.log(r.text, r.inputTokens + r.outputTokens);
  */
 export async function callMessages(
   opts: MessagesCallOptions,
@@ -126,6 +149,10 @@ export async function callMessages(
   const attempts = opts.attempts ?? 4;
   let lastError = "no attempt made";
   for (let i = 0; i < attempts; i++) {
+    if (callsSent >= callCap) {
+      return { ok: false, error: `${CAP_REACHED} (${callCap} calls)`, inputTokens: 0, outputTokens: 0 };
+    }
+    callsSent++;
     const last = i === attempts - 1;
     let res: Response;
     try {
@@ -191,11 +218,6 @@ export async function callMessages(
  * Inspector). Replies are parsed and validated exactly as in production, and
  * any unusable reply is returned as a failure, which the pipeline treats as
  * unverified and never as a pass.
- *
- * @example
- * const llm = new MeteredGraderLlm({ apiKey, model });
- * await evaluateCase(input, { llm, policy, precedents });
- * const tokens = llm.inputTokens + llm.outputTokens;
  */
 export class MeteredGraderLlm implements IGraderLlm {
   /** Model id sent with every call. */

@@ -12,19 +12,24 @@
  *   app's database is never touched.
  * - A run ends when the case closes or waits for a reviewer. No action runs.
  * - Every run is saved, including failures. Only outages may be rerun.
+ * - The golden set always runs exactly 3 times per case.
  *
- * Nothing is sent without `--confirm`. Runs already saved are skipped, so an
- * interrupted run can simply be restarted.
+ * Spending controls: nothing is sent without `--confirm`, the `.env` file is
+ * read only after that check, and a spending cap (default 200 calls) stops the
+ * run before it can be exceeded. Runs already saved are skipped, so a run
+ * stopped by the cap or a crash continues where it left off.
  *
  * @example
  * pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=baseline
  * pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=checker --confirm
  *
  * Options:
- * `--system=baseline|checker`, `--runs=3`, `--concurrency=4`, `--confirm`,
+ * `--system=baseline|checker`, `--confirm`, `--concurrency=4`,
+ * `--max-calls=200` (spending cap, retries included),
  * `--retry-outages` (redo only runs that failed from an outage),
  * `--cases=case-001,case-004` (smoke test on non-golden cases, saved to
- * `results/smoke.jsonl`), `--out=<file.jsonl>`, `--golden=<golden.csv>`.
+ * `results/smoke.jsonl`; only here may `--runs` change the run count),
+ * `--out=<file.jsonl>`, `--golden=<golden.csv>`.
  *
  * @packageDocumentation
  */
@@ -39,7 +44,7 @@ import { fp2Dir, fp2Path } from "../../src/fp2.js";
 import { evaluateCase } from "../../src/pipeline.js";
 import { loadPolicy } from "../../src/policy/policy.js";
 import { runBaseline } from "./baseline.js";
-import { MeteredGraderLlm, isOutage } from "./metered-llm.js";
+import { CAP_REACHED, MeteredGraderLlm, isOutage, setCallCap } from "./metered-llm.js";
 import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
 import {
   type RunRow,
@@ -73,22 +78,18 @@ function parseSystem(value: string | undefined): RunRow["system"] {
 
 /** Which system this invocation evaluates. */
 const system = parseSystem(args.system);
-/** Runs per case. Three by default, because model output varies between runs. */
-const runs = positiveInt(args.runs, 3, "runs");
 /** How many runs are in flight at once. */
 const concurrency = positiveInt(args.concurrency, 4, "concurrency");
+/** Spending cap: the most model calls this invocation may send, retries included. */
+const maxCalls = positiveInt(args["max-calls"], 200, "max-calls");
 /** Calls are sent only when this is set. */
 const confirm = args.confirm === "true";
 /** When set, runs that failed from an outage are redone. */
 const retryOutages = args["retry-outages"] === "true";
 /** Path to the golden set. */
 const goldenFile = args.golden ? resolve(args.golden) : fp2Path("golden.csv");
-
-// The key lives in apps/server/.env, as for run-corpus.ts. Nothing from it is printed.
-const envFile = join(fp2Dir(), "..", "apps", "server", ".env");
-if (existsSync(envFile) && typeof process.loadEnvFile === "function") process.loadEnvFile(envFile);
-/** The model both systems use. */
-const model = process.env.CHECKER_MODEL || DEFAULT_CHECKER_MODEL;
+/** Most model calls one run can make, used to reserve room under the cap. */
+const callsPerRun = system === "baseline" ? 1 : 2;
 
 // ─── Cases ─────────────────────────────────────────────────────────────────
 
@@ -113,6 +114,12 @@ if (smokeIds) {
     process.exit(2);
   }
 }
+if (!smokeIds && args.runs !== undefined && args.runs !== "3") {
+  console.error("The golden set always runs 3 times per case. --runs only applies to smoke tests (--cases).");
+  process.exit(2);
+}
+/** Runs per case: always 3 for the golden set, adjustable only for smoke tests. */
+const runs = smokeIds ? positiveInt(args.runs, 3, "runs") : 3;
 /** The cases to run: the smoke test cases, or the golden set. */
 const ids = smokeIds ?? goldenIds;
 /** Where rows are saved. Smoke tests use a separate file so they never mix with the evaluation. */
@@ -167,18 +174,26 @@ for (const input of inputs) {
 
 const total = inputs.length * runs;
 console.log(
-  `${smokeIds ? "Smoke test, " : ""}${system}: ${inputs.length} cases x ${runs} runs = ${total} runs, ${total - jobs.length} already saved, ${jobs.length} to do. Model ${model}.`,
+  `${smokeIds ? "Smoke test, " : ""}${system}: ${inputs.length} cases x ${runs} runs = ${total} runs, ${total - jobs.length} already saved, ${jobs.length} to do.`,
 );
 console.log(
   system === "baseline"
     ? `That is ${jobs.length} model call(s).`
     : `The checker makes up to 2 model calls per run (Code Auditor, Page Inspector), so up to ${jobs.length * 2} call(s).`,
 );
+console.log(
+  `Spending cap: ${maxCalls} call(s) (--max-calls).${jobs.length * callsPerRun > maxCalls ? " This plan can exceed it, so the run will stop at the cap; rerun the same command to continue." : ""}`,
+);
 if (!jobs.length) process.exit(0);
 if (!confirm) {
   console.log("Nothing was sent. Re-run with --confirm to send these calls.");
   process.exit(0);
 }
+
+// The key lives in apps/server/.env, as for run-corpus.ts. It is read only
+// after --confirm, so a plan never touches it. Nothing from it is printed.
+const envFile = join(fp2Dir(), "..", "apps", "server", ".env");
+if (existsSync(envFile) && typeof process.loadEnvFile === "function") process.loadEnvFile(envFile);
 const envKey = process.env.ANTHROPIC_API_KEY;
 if (!envKey) {
   console.error("ANTHROPIC_API_KEY is not set (env or apps/server/.env).");
@@ -186,6 +201,10 @@ if (!envKey) {
 }
 /** The API key, confirmed present. Never printed or saved. */
 const apiKey: string = envKey;
+/** The model both systems use. */
+const model = process.env.CHECKER_MODEL || DEFAULT_CHECKER_MODEL;
+console.log(`Model ${model}.`);
+setCallCap(maxCalls);
 
 /** Raw policy text for the baseline's prompt. */
 const policyText = readFileSync(fp2Path("policy.md"), "utf8");
@@ -261,15 +280,19 @@ function baseRow(input: CaseInput, run: number): RunRow {
  * The baseline makes a single call. The checker runs the full pipeline with a
  * fresh metered client, so its token totals cover exactly this run, and a
  * fresh precedent store, so it starts from the same past decisions as every
- * other run. A run counts as reviewer bound when its proposed action needs
- * approval or escalates. A run is flagged as an outage when it, or any model
- * call inside it, failed from a rate limit, server error, or network problem.
+ * other run. A run counts as sent to a reviewer only when the checker
+ * escalates it: `proposeAction` asks for approval on every non-block action,
+ * so approval alone would just mean "not blocked." A run is flagged as an
+ * outage when it, or any model call inside it, failed from a rate limit,
+ * server error, or network problem.
  *
  * @param input - The case, without its label.
  * @param run - The run number, from 1.
- * @returns The finished row. Never throws: errors are recorded in the row.
+ * @returns The finished row, or `null` when the spending cap cut the run
+ * short; that run is not saved, so it is not scored as a failure and runs
+ * again on the next invocation. Never throws.
  */
-async function runOne(input: CaseInput, run: number): Promise<RunRow> {
+async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
   const row = baseRow(input, run);
   const started = Date.now();
 
@@ -297,8 +320,7 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow> {
       row.rules = uniqueSorted(r.verdict.citedRules);
       row.raw_verdict = r.verdict.verdict;
       row.action_type = r.action.type;
-      row.sent_to_reviewer =
-        r.action.requiresReviewerApproval || r.action.type === "escalate_to_reviewer";
+      row.sent_to_reviewer = r.action.type === "escalate_to_reviewer";
       row.action_executed = r.action.executed;
     } catch (err) {
       row.error = (err as Error).message;
@@ -308,6 +330,8 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow> {
     row.llm_failures = llm.failures;
     row.outage = [row.error ?? "", ...llm.failures].some((e) => e !== "" && isOutage(e));
   }
+
+  if ([row.error ?? "", ...row.llm_failures].some((e) => e.startsWith(CAP_REACHED))) return null;
 
   row.tokens = row.input_tokens + row.output_tokens;
   row.seconds = Math.round((Date.now() - started) / 100) / 10;
@@ -319,22 +343,38 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow> {
 mkdirSync(dirname(outFile), { recursive: true });
 /** Index of the next job to start. Shared by all workers. */
 let next = 0;
-/** Number of finished runs, for progress output. */
+/** Number of saved runs, for progress output. */
 let finished = 0;
+/** Calls reserved by started runs, so no run starts without room under the cap. */
+let reserved = 0;
+/** Set once the cap stops the run. */
+let capHit = false;
 
 /**
- * Takes jobs one at a time until none are left. Several workers run at once,
- * which caps how many runs are in flight.
+ * Takes jobs one at a time until none are left or the cap is reached.
  *
  * @remarks
- * Each row is appended to the results file the moment its run finishes, so a
- * crash loses at most the runs still in progress.
+ * Before starting a run, a worker reserves the most calls that run can make
+ * and stops if the cap has no room. Each row is appended to the results file
+ * the moment its run finishes, so a crash or the cap loses at most the runs
+ * still in progress.
  */
 async function worker(): Promise<void> {
   for (;;) {
-    const job = jobs[next++];
+    if (capHit) return;
+    const job = jobs[next];
     if (!job) return;
+    if (reserved + callsPerRun > maxCalls) {
+      capHit = true;
+      return;
+    }
+    next++;
+    reserved += callsPerRun;
     const row = await runOne(job.input, job.run);
+    if (!row) {
+      capHit = true;
+      return;
+    }
     appendFileSync(outFile, `${JSON.stringify(row)}\n`);
     finished++;
     process.stderr.write(
@@ -344,11 +384,16 @@ async function worker(): Promise<void> {
 }
 await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
 
-const outages = readRuns(outFile).filter((r) => r.system === system && r.outage).length;
 console.log(`Saved to ${outFile}.`);
+if (capHit) {
+  console.log(
+    `Stopped at the spending cap of ${maxCalls} call(s); ${jobs.length - finished} run(s) were not saved. Re-run the same command to continue: saved runs are skipped.`,
+  );
+}
+const outages = readRuns(outFile).filter((r) => r.system === system && r.outage).length;
 if (outages) {
   console.log(
     `${outages} run(s) hit an outage. Re-run with --confirm --retry-outages to redo only those.`,
   );
 }
-process.exit(0);
+process.exit(capHit ? 1 : 0);

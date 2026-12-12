@@ -132,7 +132,7 @@ export interface RunRow {
   verdict: RunVerdict;
   /** Broken rules cited, sorted and without duplicates. */
   rules: string[];
-  /** Checker only: the run ended waiting for a reviewer. Null for the baseline. */
+  /** Checker only: the checker escalated the case to a reviewer. Null for the baseline. */
   sent_to_reviewer: boolean | null;
   /** Checker only: the proposed action, for example `block`. */
   action_type: string | null;
