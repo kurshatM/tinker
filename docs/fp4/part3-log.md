@@ -9,7 +9,8 @@ Decision (Kurshat, 2026-12-12): **don't seed until Parts 1 and 2 are merged into
 frozen**, so the seeded results come from the final system. Work through these steps in order:
 
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
-   - [ ] Pranav, PR #1 (`eval-harness`): retargeted from `main` to `fp4`, with the two blockers fixed (see `docs/fp4/pr-review-pranav.md`) and the saved results (`results/runs.jsonl`, `tables.md`) committed.
+   - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
+   - [ ] Pranav: commit the saved results (`packages/checker/scripts/eval/results/runs.jsonl`, `tables.md`) after the real eval runs. Those spend API credit, so confirm call count and cost first. Also the open minor issues (formatting, tests).
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
@@ -57,7 +58,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | # | Task | Status |
 |---|---|---|
 | 0a | Create and push `fp4` from `fp3-alpha` | done |
-| 0b | Review Pranav's PR #1 → `docs/fp4/pr-review-pranav.md` | done (2 blockers) |
+| 0b | Review Pranav's PR #1 → `docs/fp4/pr-review-pranav.md` | done; re-reviewed 2026-12-12, blockers fixed, merged (`8150288`) |
 | 1 | API contract → `docs/fp4/api-contract.md` | done (draft 1; open questions for Part 1/2) |
 | 2 | Reviewer interface (queue, case detail, approve/override, background runs, restart recovery, tests) | done (stubs for Part 1/2 pieces) |
 | 3 | Deployment (fp4 builds; Render steps) | done: Render deploys `fp4` (switched by you 2026-12-12; checked below) |
@@ -74,7 +75,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
 | Part 2 | Write tool: not on any branch yet | `StubActionExecutor` (`apps/server/src/review/executor.ts`): records what it would do, changes nothing |
 | Part 2 | Embedding precedent search (pgvector) and the precedent/decision schema | `ReviewDecisionPrecedentStore` (`apps/server/src/review/precedents.ts`): rule + request-word + site overlap over `review_decisions` |
-| Part 4 | PR #1 targets `main` and has the `sent_to_reviewer` blocker | n/a, see `docs/fp4/pr-review-pranav.md` |
+| Part 4 | PR #1 merged 2026-12-12. Still missing: saved eval results (`scripts/eval/results/`), needed for the final zip | n/a |
 
 Open questions for each are in `docs/fp4/api-contract.md`.
 

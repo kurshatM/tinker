@@ -63,3 +63,47 @@ Reviewed commit `b9292fa` on 2026-12-12 (Part 3 reviewer: Kurshat). Line numbers
 - **Formatting:** biome reports 6 format errors, one per `.ts` file, because none ends with a newline. Run `pnpm biome format --write packages/checker/scripts/eval`.
 - **`results/` is not gitignored.** `scripts/eval/results/` (`runs.jsonl`, `smoke.jsonl`, `tables.md`) is not covered by `.gitignore`. Decide whether results get committed (the FP3 report did commit run results) and say so in the PR.
 - **Not verified:** any live behaviour (smoke test, real token counts, real outage handling), because no model calls were allowed. The PR also lists the live smoke test as pending.
+
+---
+
+## Re-review (2026-12-12, head `51b5b9d`): merged into `fp4` as `8150288`
+
+Pranav rebased onto `fp4` (merge base `ce16f40`, the `fp4` tip at the time) and added one fix commit. The rebased first commit
+`2f1a27d` has the same eval files as the reviewed `b9292fa`. The PR still adds only the 7 files under
+`packages/checker/scripts/eval/`. His PR comment names the blockers as the `.env` load order and the
+spending cap. Those were minor issues. The two blockers were the base branch and `sent_to_reviewer`, and
+both are fixed anyway.
+
+**Blockers**
+
+| # | Blocker | Status | Evidence |
+|---|---|---|---|
+| 1 | PR targets `main` | **Fixed** | Base is `fp4`. GitHub: mergeable, CLEAN. The diff against `fp4` is the 7 eval files only. |
+| 2 | `sent_to_reviewer` true for every non-block action | **Fixed** | `run-eval.ts`: `row.sent_to_reviewer = r.action.type === "escalate_to_reviewer"`. Row doc updated (`shared.ts`: "the checker escalated the case to a reviewer"). He chose escalation only, without `hold_for_consent`. That's documented and fine. |
+
+**Tests** (in the staged merge on `fp4`, `env | grep -c ANTHROPIC` → 0)
+- checker: 6/6 files, **95/95 tests** passed. Typecheck clean.
+- server: 27 passed, 3 skipped (Postgres, needs `TEST_DATABASE_URL`). Typecheck clean. Extension: 27/27.
+- `score.ts`: with no runs file it exits 2; with an empty runs file it exits 0 and prints empty tables.
+- `run-eval.ts` was run in plan mode only (no `--confirm`, nothing sent):
+  - checker plan: 96 runs, up to 192 calls, cap 200;
+  - baseline plan: 96 calls;
+  - `--runs=5` on the golden set is refused (exit 2);
+  - `--max-calls=10` prints that the plan will stop at the cap;
+  - no results file is written in plan mode.
+- Spending cap, tested offline with `fetch` stubbed and nothing sent: with `setCallCap(3)` and a 529 reply, 3 requests went out and the 4th attempt was refused (`not sent: spending cap reached`). The next call was refused without a request. A refusal isn't counted as an outage.
+
+**Minor issues from the first review**
+
+| Issue | Status |
+|---|---|
+| No spend guard | **Fixed** with `--max-calls` (default 200). It's a process-wide hard cap that counts retries, and calls are reserved per run before the run starts. A cap-cut run isn't saved, so the next invocation re-runs it. There's still no stop on the first account-level rejection, but 4xx replies aren't billed, so the cap bounds spend. |
+| `.env` loaded before `--confirm` | **Fixed**: it now loads after the confirm check. |
+| Run count not enforced | **Fixed** for `run-eval.ts`: the golden set always runs 3. `score.ts` still doesn't reject rows with `run > 3`, but `run-eval.ts` can no longer write them to `runs.jsonl`. |
+| Billed timeouts record 0 tokens | Open (minor). Also new: a run cut short by the cap is discarded, so the tokens of its calls before the cap aren't counted. |
+| Errors/unclear excluded from row 3; row 6 always 0; error runs lower token averages | Open. These are documentation points for the Part 4 report. |
+| Placeholder store reports `kind = "live"` | Open (minor). |
+| Golden guard bypassable with `--golden=<other>` | Open (minor). |
+| No tests | Open. |
+| Formatting | Open: biome still reports 6 format errors (no final newline). Run `pnpm biome format --write packages/checker/scripts/eval` (`.ts` files only). |
+| Saved results not committed | **Still needed before the final zip**: `scripts/package-submission.sh` requires `scripts/eval/results/` (`runs.jsonl`, `tables.md`). He says he'll commit them after the real runs. Those spend API credit, so they need the team's go-ahead. |
