@@ -12,8 +12,8 @@ This file is the running log and task list. A later session should be able to re
 | 1 | API contract → `docs/fp4/api-contract.md` | done (draft 1; open questions for Part 1/2) |
 | 2 | Reviewer interface (queue, case detail, approve/override, background runs, restart recovery, tests) | done (stubs for Part 1/2 pieces) |
 | 3 | Deployment (fp4 builds; Render steps) | done locally; **you** switch the Render branch (steps below) |
-| 4a | README + `.env.example` | todo |
-| 4b | Secret scan (history + tree), report only | todo |
+| 4a | README + `.env.example` | done |
+| 4b | Secret scan (history + tree), report only | done: no real secrets found |
 | 4c | Report draft → `docs/fp4/report-part3.md` | todo |
 | 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | blocked: waiting for merges |
 
@@ -75,6 +75,29 @@ No new runtime dependencies.
    (deletes every saved evaluation; your call).
 7. **Rollback:** set the branch back to `fp3-alpha` and deploy. FP3 code ignores the new tables, so the
    0002 migration doesn't need undoing.
+
+## Secret scan (Step 4b, 2026-12-12)
+
+Report only; history not rewritten. Scope: all 53 commits on every local and remote branch
+(`git log --all -p`, after `git fetch --all`), plus every tracked and untracked-but-not-ignored file in
+the working tree. No dedicated scanner is installed (gitleaks/trufflehog), so a pattern scan ran
+(Anthropic/OpenAI/AWS/GitHub/Google/Slack keys, private keys, JWTs, bearer literals,
+`key|secret|password|token = …` assignments, 64-char hex, Postgres URLs with passwords), plus an exact
+check for the real values in the local `apps/server/.env`.
+
+| Finding | Where | Verdict |
+|---|---|---|
+| `TOKEN = "test-token-0123…"` | server route tests | test value, not a secret |
+| `postgres://tinker:tinker@localhost:5432/tinker` | `.env.example`, docker-compose, drizzle config, docs | local Docker default, documented on purpose |
+| `postgres://postgres:test@localhost:5433/postgres` | `drizzle-store.test.ts` comment | throwaway test DB example |
+| `postgresql://USER:PASSWORD@ep-….neon.tech/…` | `FP3_RUNNING.md` | template, not a real host |
+
+- **No API keys, tokens or real passwords** in any commit or file. The real Anthropic key in the local
+  `apps/server/.env` appears nowhere in history or the tree. No real Neon hostname appears.
+- **No `.env` file was ever committed**: only `.env.example` files. `.env` is gitignored, and
+  `.dockerignore` keeps `**/.env` out of the image.
+- The deleted `.claude/settings.local.json` (removed in 8cb37c7) held no keys or tokens.
+- Not covered: GitHub PR comments/issues, Render and Neon dashboards, Canvas.
 
 ## Needs the user
 
