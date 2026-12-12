@@ -15,7 +15,7 @@ This file is the running log and task list. A later session should be able to re
 | 4a | README + `.env.example` | done |
 | 4b | Secret scan (history + tree), report only | done: no real secrets found |
 | 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding |
-| 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | blocked: waiting for merges |
+| 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready (`scripts/package-submission.sh`); blocked: waiting for merges |
 
 ## Blocked on teammates
 
@@ -132,3 +132,13 @@ check for the real values in the local `apps/server/.env`.
 - Gotcha: `biome check --write` on `.svelte` files turns template-assigned `$state` lets into `const` (breaks the page). Only pass `.ts` paths to biome --write.
 - The Drizzle store hasn't run against a real Postgres yet (no local Docker). Run `apps/server/src/review/drizzle-store.test.ts` with `TEST_DATABASE_URL` once Docker is available, or check on Render after deploy.
 - Local Docker (colima) is not running, so there's no local Postgres. Starting it is outside the repo, so tests are database-free; a Postgres-backed test runs only when `TEST_DATABASE_URL` is set.
+
+## Packaging (4d)
+
+`scripts/package-submission.sh [branch] [out.zip]` runs `git archive` on the committed branch, so only tracked files go in, then checks the zip:
+- required: policy, corpus, golden set, README, .env.example, eval scripts, score.ts, saved results, and the FP3 saved run;
+- forbidden: .env files, node_modules or build output, API-key or private-key patterns, and database URLs with real passwords.
+It exits non-zero if any check fails.
+
+Dry run on fp4 @ 0304b19 (2026-12-12): 424 files, 1.1 MB. All the secret checks pass. The only failures are the three eval items (scripts, score.ts, results), which are expected because Pranav's PR #1 (`eval-harness`) isn't on fp4 yet. The script's paths match his PR (`packages/checker/scripts/eval/*.ts` and `results/runs.jsonl` / `results/tables.md`), and `results/` isn't gitignored. Once his PR is retargeted to fp4 and merged, and he commits his saved results, re-run the script for the final zip.
+
