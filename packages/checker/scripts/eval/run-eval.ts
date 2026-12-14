@@ -38,23 +38,16 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_CHECKER_MODEL } from "../../src/adapters/llm.js";
-import type { CaseInput, EvaluationResult } from "../../src/api.js";
+import type { CaseInput } from "../../src/api.js";
 import { loadCorpus } from "../../src/case/case.js";
 import { fp2Dir, fp2Path } from "../../src/fp2.js";
 import { evaluateCase } from "../../src/pipeline.js";
 import { loadPolicy } from "../../src/policy/policy.js";
 import { runBaseline } from "./baseline.js";
+import { isSentToReviewer, mapVerdict } from "./mapping.js";
 import { CAP_REACHED, MeteredGraderLlm, isOutage, setCallCap } from "./metered-llm.js";
 import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
-import {
-  type RunRow,
-  type RunVerdict,
-  parseArgs,
-  positiveInt,
-  readGoldenIds,
-  readRuns,
-  runKey,
-} from "./shared.js";
+import { type RunRow, parseArgs, positiveInt, readGoldenIds, readRuns, runKey } from "./shared.js";
 
 /** Folder this script lives in; results are written under it. */
 const here = dirname(fileURLToPath(import.meta.url));
@@ -224,28 +217,6 @@ const policy = loadPolicy();
 const uniqueSorted = (xs: readonly string[]) => [...new Set(xs)].sort();
 
 /**
- * Maps the checker's verdict to the format both systems are scored in.
- *
- * @remarks
- * `violation` becomes its tier, `no_violation` becomes `none`, and
- * `unsupported` or `inconclusive` become `unclear`, since in both cases the
- * system could not decide.
- *
- * @param r - The checker's full evaluation result.
- * @returns `none`, a tier, or `unclear`.
- */
-function mapVerdict(r: EvaluationResult): RunVerdict {
-  switch (r.verdict.verdict) {
-    case "violation":
-      return r.verdict.tier ?? "unclear";
-    case "no_violation":
-      return "none";
-    default:
-      return "unclear";
-  }
-}
-
-/**
  * Creates an empty row for one run, marked as an error until the run succeeds.
  *
  * @param input - The case being run.
@@ -318,11 +289,11 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
         policy,
         precedents: new InMemoryPrecedentStore(starting),
       });
-      row.verdict = mapVerdict(r);
+      row.verdict = mapVerdict(r.verdict);
       row.rules = uniqueSorted(r.verdict.citedRules);
       row.raw_verdict = r.verdict.verdict;
       row.action_type = r.action.type;
-      row.sent_to_reviewer = r.action.type === "escalate_to_reviewer";
+      row.sent_to_reviewer = isSentToReviewer(r.action);
       row.action_executed = r.action.executed;
     } catch (err) {
       row.error = (err as Error).message;
