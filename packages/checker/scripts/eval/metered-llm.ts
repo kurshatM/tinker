@@ -150,7 +150,12 @@ export async function callMessages(
   let lastError = "no attempt made";
   for (let i = 0; i < attempts; i++) {
     if (callsSent >= callCap) {
-      return { ok: false, error: `${CAP_REACHED} (${callCap} calls)`, inputTokens: 0, outputTokens: 0 };
+      return {
+        ok: false,
+        error: `${CAP_REACHED} (${callCap} calls)`,
+        inputTokens: 0,
+        outputTokens: 0,
+      };
     }
     callsSent++;
     const last = i === attempts - 1;
@@ -193,7 +198,9 @@ export async function callMessages(
     }
     const u = body.usage ?? {};
     const inputTokens =
-      (u.input_tokens ?? 0) + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+      (u.input_tokens ?? 0) +
+      (u.cache_creation_input_tokens ?? 0) +
+      (u.cache_read_input_tokens ?? 0);
     const outputTokens = u.output_tokens ?? 0;
     const text = (body.content ?? [])
       .filter((b) => b.type === "text")

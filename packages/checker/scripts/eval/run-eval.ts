@@ -115,7 +115,9 @@ if (smokeIds) {
   }
 }
 if (!smokeIds && args.runs !== undefined && args.runs !== "3") {
-  console.error("The golden set always runs 3 times per case. --runs only applies to smoke tests (--cases).");
+  console.error(
+    "The golden set always runs 3 times per case. --runs only applies to smoke tests (--cases).",
+  );
   process.exit(2);
 }
 /** Runs per case: always 3 for the golden set, adjustable only for smoke tests. */
