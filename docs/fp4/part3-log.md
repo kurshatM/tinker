@@ -10,7 +10,8 @@ frozen**, so the seeded results come from the final system. Work through these s
 
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
-   - [ ] Pranav: commit the saved results (`packages/checker/scripts/eval/results/runs.jsonl`, `tables.md`) after the real eval runs. Those spend API credit, so confirm call count and cost first. Also the open minor issues (formatting, tests).
+   - [ ] Pranav, PR #2 (`eval-followups`: tests and formatting): content is fine and 106/106 tests pass, but it **targets `main`**. Retarget it to `fp4`, then merge (2026-12-14 review in `docs/fp4/pr-review-pranav.md`).
+   - [ ] Pranav: commit the saved results (`packages/checker/scripts/eval/results/runs.jsonl`, `tables.md`) after the real eval runs. Those spend API credit, so confirm call count and cost first. Not on any branch as of 2026-12-14.
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:

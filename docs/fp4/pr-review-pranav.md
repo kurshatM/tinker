@@ -107,3 +107,27 @@ both are fixed anyway.
 | No tests | Open. |
 | Formatting | Open: biome still reports 6 format errors (no final newline). Run `pnpm biome format --write packages/checker/scripts/eval` (`.ts` files only). |
 | Saved results not committed | **Still needed before the final zip**: `scripts/package-submission.sh` requires `scripts/eval/results/` (`runs.jsonl`, `tables.md`). He says he'll commit them after the real runs. Those spend API credit, so they need the team's go-ahead. |
+
+---
+
+## PR #2 "Eval Follow-Ups: Unit Tests And Formatting" (2026-12-14, head `95ef9d1`): not merged
+
+One commit on top of the `fp4` tip (`d657be6`). **It targets `main` again**, so against `main` it would bring in
+144 files of FP2/FP3/FP4 history. Against `fp4` it's 8 files:
+- 6 eval files reformatted by biome. With whitespace ignored, the only changes are line wraps: no logic change.
+- `scripts/eval/shared.test.ts` (new): 11 tests for `parseArgs`, `positiveInt`, `sameSet`, `parseLabel` (including case-039's two-tier label and typo rejection), `parseCsv` (BOM, quoted commas and quotes), `readGoldenIds` (ids only, never labels) and `isOutage` (the cap refusal isn't an outage).
+- `packages/checker/vitest.config.ts`: adds `scripts/**/*.test.ts` to `include`. This is outside `scripts/eval/`, but it's the minimum needed for the tests to run. Fine.
+
+**Tests** (in a merge staged on `fp4` and then aborted; `env | grep -c ANTHROPIC` → 0):
+- checker: 7/7 files, **106/106 tests** passed (95 + his 11). Typecheck clean.
+- server: 27 passed, 3 skipped. Extension: 27/27.
+- biome: clean on `scripts/eval` and `vitest.config.ts`.
+
+**Blocker:** the base branch is `main`. Change it to `fp4` (`gh pr edit 2 --base fp4`, or "Edit" next to the title on GitHub).
+After that it can be merged as is.
+
+**Not in this PR, still needed for the submission:** the saved results. No branch has `scripts/eval/results/`
+(`runs.jsonl`, `tables.md`), and `scripts/package-submission.sh` fails without them. Producing them means the
+real golden runs (baseline: 96 calls; checker: up to 192, capped at 200 per invocation), which spend API credit.
+
+**Not covered by the tests (optional):** `mapVerdict`, the `sent_to_reviewer` derivation, `InMemoryPrecedentStore`.
