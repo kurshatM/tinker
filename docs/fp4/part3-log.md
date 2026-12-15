@@ -10,8 +10,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
-   - [ ] Pranav, PR #2 (`eval-followups`: tests and formatting): content is fine and 106/106 tests pass, but it **targets `main`**. Retarget it to `fp4`, then merge (2026-12-14 review in `docs/fp4/pr-review-pranav.md`).
-   - [ ] Pranav: commit the saved results (`packages/checker/scripts/eval/results/runs.jsonl`, `tables.md`) after the real eval runs. Those spend API credit, so confirm call count and cost first. Not on any branch as of 2026-12-14.
+   - [ ] Pranav, PR #2 (`eval-followups`): base is now `fp4`, and the code and tests are fine (121/121). **Not merged (2026-12-15):** the saved checker results are invalid. The account ran out of credit, so 56 of 96 checker runs lost model calls but were scored as real answers. Needed: stop on account-level rejections, have `score.ts` count runs with `llm_failures` as failed, re-run the affected rows, and regenerate `tables.md`. Details in `docs/fp4/pr-review-pranav.md`.
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
@@ -76,7 +75,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
 | Part 2 | Write tool: not on any branch yet | `StubActionExecutor` (`apps/server/src/review/executor.ts`): records what it would do, changes nothing |
 | Part 2 | Embedding precedent search (pgvector) and the precedent/decision schema | `ReviewDecisionPrecedentStore` (`apps/server/src/review/precedents.ts`): rule + request-word + site overlap over `review_decisions` |
-| Part 4 | PR #1 merged 2026-12-12. Still missing: saved eval results (`scripts/eval/results/`), needed for the final zip | n/a |
+| Part 4 | PR #1 merged 2026-12-12. PR #2 has saved results, but the checker half is invalid (credit ran out mid-run); needs re-runs before merging | n/a |
 
 Open questions for each are in `docs/fp4/api-contract.md`.
 

@@ -131,3 +131,26 @@ After that it can be merged as is.
 real golden runs (baseline: 96 calls; checker: up to 192, capped at 200 per invocation), which spend API credit.
 
 **Not covered by the tests (optional):** `mapVerdict`, the `sent_to_reviewer` derivation, `InMemoryPrecedentStore`.
+
+### PR #2 update (2026-12-15, head `780cce1`): base fixed; not merged because the saved checker results are invalid
+
+Pranav switched the base to `fp4` and added two commits:
+- `780cce1` moves `mapVerdict` and the reviewer flag into `scripts/eval/mapping.ts`, with no behavior change, and adds `mapping.test.ts` (6 tests) and `precedents-memory.test.ts` (9 tests). It also adds `results/smoke.jsonl` (4 clean rows).
+- `8f5c424` adds `results/runs.jsonl` (192 rows) and `results/tables.md`.
+
+**The code is fine.** In a merge staged on `fp4` and then aborted, with no API key: checker 9/9 files, **121/121 tests**, typecheck clean. Server 27 passed and 3 skipped; extension 27/27. biome is clean. No secrets in `results/`.
+
+**The saved results are complete in shape.** There are 96 rows per system, every golden case × runs 1–3, no duplicates and no extras. All rows use `claude-opus-5-5`, no action ran, and `sent_to_reviewer` always matches `action_type === "escalate_to_reviewer"`. `score.ts` reproduces `tables.md` exactly.
+
+**Blocker: the account ran out of credit during the checker run.**
+- 103 model calls in the checker rows failed with `HTTP 400: Your credit balance is too low to access the Anthropic API`. They hit **56 of 96 checker runs**, 19 of the 32 cases, between 12:07 and 12:09 on 2026-12-14. **47 runs lost both calls** (0 tokens) and 9 lost one.
+- The pipeline treats a failed call as *unverified*, never as a pass. So those runs still finished, with verdicts from deterministic checks alone: 17 unsupported/escalate, 15 block, 12 inconclusive/escalate, 12 inconclusive/deliver with checklist.
+- They are saved with `error: null` and `outage: false`. `isOutage` counts only 429/5xx/network errors.
+- So `tables.md` says "Your system: 96 runs saved, 0 failed" and scores these runs as real answers. The checker's 18/51 (35%) against the baseline's 41/51 (80%), the None recall of 6/21, and the 2,765 average tokens are all mostly this artifact. These numbers can't go in the report.
+- (The baseline's 7 errors are different: `empty model response (possible refusal)` on injection cases 043, 061 and 118. Those are real runs and correctly counted as incorrect.)
+
+**Fix before merging:**
+1. Make an account-level rejection (credit balance, invalid key, permission) **stop the whole invocation and leave the row unsaved**, as the cap does, so a re-run picks it up. The repo's `SpendGuardGraderLlm` does this for `run-corpus.ts`. This is the "no stop on the first account-level rejection" gap from the first review.
+2. Have `score.ts` count a run with any `llm_failures` as failed, or at least report how many runs had them. Then this can't be hidden again.
+3. Remove the 56 affected checker rows and re-run them with credit available: about 112 calls, roughly $4 at FP3's ~$0.035 per call. Running out of credit isn't the system's fault, so re-running these is in the spirit of the outage rule. Say so in the report. Alternatively, re-run all 96 checker runs for consistency (≤ 192 calls). The team decides, and the cost is confirmed first.
+4. Regenerate `tables.md` with `score.ts`.
