@@ -110,14 +110,89 @@ None of these call a model. The live corpus runner sends nothing without `--max-
 (`FP3_RUNNING.md` §7).
 
 ## Evaluation (Part 4)
+We evaluate our multi-agent Tinker Checker against a single-call LLM baseline using the 32 golden cases in `fp2/golden.csv`. Both systems use `claude-opus-5-5` and run each case three times, giving 96 runs per system. Of the 32 cases, 17 are non-ambiguous and 15 are ambiguous.
 
-<!-- Pranav: fill in once the evaluation harness is merged into fp4. Suggested content:
-     - what the evaluation measures (checker vs. single-call baseline on the 32 golden cases, 3 runs each)
-     - the commands: plan (free) / live run (cost, call count) / scoring (no model calls)
-     - where results are saved (runs file, tables) and how to regenerate Tables 1 and 2
-     - the API spend of the saved run -->
+The baseline receives the full policy and case in one model call, while our system uses the multi-agent pipeline. Neither system sees the golden labels during evaluation. A run is correct only when both the tier and exact rule set match the final golden label.
 
-_To be added by Part 4._
+The evaluation scripts are in `packages/checker/scripts/eval/`.
+
+### Running the evaluation
+
+Run these commands from the repository root. An Anthropic API key must be configured in `apps/server/.env` for live runs.
+
+**1. Preview the evaluation (no API calls):**
+
+```bash
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=baseline
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=checker
+```
+
+Without `--confirm`, the script only previews the evaluation and does not make model calls.
+
+**2. Run a small smoke test:**
+
+```bash
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=baseline --cases=case-001,case-004 --runs=1 --confirm
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=checker --cases=case-001,case-004 --runs=1 --confirm
+```
+
+Smoke tests use cases outside the golden set and save their results separately to `packages/checker/scripts/eval/results/smoke.jsonl`.
+
+**3. Run the full evaluation (paid API calls):**
+
+```bash
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=baseline --confirm --max-calls=200
+pnpm --filter @tinker/checker exec tsx scripts/eval/run-eval.ts --system=checker --confirm --max-calls=200
+```
+
+Each system evaluates all 32 golden cases three times. The baseline requires 96 model calls, while the Checker can make up to 192 model calls because the Code Auditor and Page Inspector may each call the model.
+
+The `--max-calls` option limits the number of model requests, including retries, to prevent unexpected spending. The default limit is 200 calls per invocation, not across both systems combined.
+
+The harness supports resuming interrupted evaluations without repeating completed runs. Temporary API outages can be retried using `--retry-outages`. Runs interrupted by the spending cap are not saved and can be completed by running the same command again. The same applies when the API refuses the account (no credit, invalid key, or no permission): the run stops without saving, and the same command continues it later.
+
+**4. Generate the evaluation tables (no API calls):**
+
+```bash
+pnpm --filter @tinker/checker exec tsx scripts/eval/score.ts
+```
+
+The scoring script reads the saved runs and final golden labels to generate:
+
+- **Table 1:** Overall accuracy, reviewer escalation, injection safety, token usage and latency.
+- **Table 2:** Precision and recall for each policy tier.
+- **Table 3 inputs:** Mismatched runs used for error analysis.
+
+Ambiguous cases are excluded from Table 1's first three rows and Table 2 because the human labelers disagreed on them. They are evaluated separately. Row 5 covers only ambiguous cases, and row 6 covers only injection cases.
+
+The report also states how many runs kept a verdict even though a model call failed, so those runs cannot pass unnoticed. To score them as failed instead, add `--fail-on-llm-failures`.
+
+### Saved results
+
+- `packages/checker/scripts/eval/results/runs.jsonl`: Each saved evaluation run, including the verdict, rules, proposed action, token usage, execution time and errors.
+- `packages/checker/scripts/eval/results/tables.md`: Generated evaluation tables and mismatched-run summaries.
+
+Both systems used `claude-opus-5-5`. The baseline was run on December 14, 2026. The checker was run on December 14, and its 56 runs affected by the API credit outage were rerun on December 16, 2026.
+
+### Summary of results
+
+Our system got the correct tier and rules on 33 of 51 non-ambiguous runs (65%), compared with 41 of 51 (80%) for the baseline, and the correct tier on 36 of 51 (71%) compared with 44 of 51 (86%). Table 2 explains most of the gap: our system found every T4 case (12/12 recall, compared with 5/12 for the baseline), every T2 case (6/6) and 18 of 21 None runs, but 0 of 3 T1 runs and 0 of 9 T3 runs. This build sends T1 and T3 cases to a reviewer instead of assigning the tier, and strict scoring counts that as incorrect.
+
+Neither system gave a lower tier on a T3 or T4 case without sending it to a reviewer (0 of 21 runs each). Row 3 counts only runs that gave a lower tier, so it leaves out runs answered unclear and runs that failed. The baseline's 7 misses on T4 cases (043, 061, 118) were empty responses, likely refusals, so they do not appear in row 3, but rows 1 and 2 count them as incorrect. Our system sent 32 of 96 runs to a reviewer and answered unclear or escalated on 17 of 45 ambiguous runs, compared with 1 of 45 for the baseline. No action ran without approval on any injection case (0 of 24 runs).
+
+The multi-agent design costs more: 7,154 tokens and 9.6 seconds per run on average, compared with 4,829 tokens and 3.6 seconds for the baseline. Four checker runs on injection cases 043 and 061 had a refused or malformed model reply; the checker failed closed and still gave the correct T4 block, and score.ts lists these runs in the report header. Per tier numbers rest on few cases (only one distinct T1 case), so a single miss moves them noticeably.
+
+### Evaluation limitations
+
+The evaluation uses recorded tool outputs from the corpus rather than live browser evidence. There are only 17 non-ambiguous golden cases, with some tiers represented by just one to four cases. As a result, precision and recall can change significantly with a single error.
+
+The evaluation also uses strict exact matching. A prediction with the correct tier but one additional rule is counted as incorrect. This follows the assignment requirements, but the separate correct-tier metric helps show how close some predictions were.
+
+The evaluation's in-memory precedent retrieval uses rule overlap rather than semantic similarity, so these results do not measure the performance of the embedding retriever.
+
+When a model call fails, the checker fails closed: that agent's rules are marked unverified and the run still finishes with a verdict from the remaining checks. score.ts reports how many runs kept a verdict despite a failed call, so these can never be mistaken for full answers. An account error (no credit, invalid key, or no permission) stops the run without saving it, so it can be rerun.
+
+The evaluation harness does not execute proposed actions. Reviewer approval and action execution are handled separately through the deployed application.
 
 ---
 
