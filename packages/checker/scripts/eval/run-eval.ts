@@ -45,7 +45,13 @@ import { evaluateCase } from "../../src/pipeline.js";
 import { loadPolicy } from "../../src/policy/policy.js";
 import { runBaseline } from "./baseline.js";
 import { isSentToReviewer, mapVerdict } from "./mapping.js";
-import { CAP_REACHED, MeteredGraderLlm, isOutage, setCallCap } from "./metered-llm.js";
+import {
+  CAP_REACHED,
+  MeteredGraderLlm,
+  isAccountError,
+  isOutage,
+  setCallCap,
+} from "./metered-llm.js";
 import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
 import { type RunRow, parseArgs, positiveInt, readGoldenIds, readRuns, runKey } from "./shared.js";
 
@@ -262,7 +268,8 @@ function baseRow(input: CaseInput, run: number): RunRow {
  * @param input - The case, without its label.
  * @param run - The run number, from 1.
  * @returns The finished row, or `null` when the spending cap cut the run
- * short; that run is not saved, so it is not scored as a failure and runs
+ * short, or when the API refused the account (no credit, invalid key, or no
+ * permission); that run is not saved, so it is not scored as a failure and runs
  * again on the next invocation. Never throws.
  */
 async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
@@ -305,6 +312,11 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
   }
 
   if ([row.error ?? "", ...row.llm_failures].some((e) => e.startsWith(CAP_REACHED))) return null;
+  const refused = [row.error ?? "", ...row.llm_failures].find((e) => isAccountError(e));
+  if (refused) {
+    if (!accountError) accountError = refused;
+    return null;
+  }
 
   row.tokens = row.input_tokens + row.output_tokens;
   row.seconds = Math.round((Date.now() - started) / 100) / 10;
@@ -322,6 +334,8 @@ let finished = 0;
 let reserved = 0;
 /** Set once the cap stops the run. */
 let capHit = false;
+/** Set when the API refuses the account (no credit, invalid key, no permission). */
+let accountError: string | null = null;
 
 /**
  * Takes jobs one at a time until none are left or the cap is reached.
@@ -358,7 +372,11 @@ async function worker(): Promise<void> {
 await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
 
 console.log(`Saved to ${outFile}.`);
-if (capHit) {
+if (accountError) {
+  console.error(
+    `Stopped: the API refused the account (${accountError}). No credit, an invalid key, or missing permission fails every call, so the affected run(s) were not saved. Fix the account, then re-run the same command; saved runs are skipped.`,
+  );
+} else if (capHit) {
   console.log(
     `Stopped at the spending cap of ${maxCalls} call(s); ${jobs.length - finished} run(s) were not saved. Re-run the same command to continue: saved runs are skipped.`,
   );

@@ -54,6 +54,24 @@ export function setCallCap(n: number): void {
 }
 
 /**
+ * Decides whether the API refused the account itself rather than one request.
+ *
+ * @remarks
+ * No credit (HTTP 400 "credit balance is too low"), an invalid key (HTTP 401),
+ * or missing permission (HTTP 403) fails every call until a person fixes the
+ * account, and retrying cannot help. Such a failure says nothing about the
+ * system under test, so the run script stops without saving the run, the same
+ * way the spending cap does, and the next invocation runs it again.
+ *
+ * @param error - Error message from a call or a run.
+ * @returns `true` for account level refusals; `false` for everything else,
+ * including outages and bad model output.
+ */
+export function isAccountError(error: string): boolean {
+  return /\bHTTP 40[13]\b|credit balance is too low/i.test(error);
+}
+
+/**
  * Decides whether a failure was caused by an outage rather than by the system
  * under test.
  *
