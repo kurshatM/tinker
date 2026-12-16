@@ -154,3 +154,15 @@ Pranav switched the base to `fp4` and added two commits:
 2. Have `score.ts` count a run with any `llm_failures` as failed, or at least report how many runs had them. Then this can't be hidden again.
 3. Remove the 56 affected checker rows and re-run them with credit available: about 112 calls, roughly $4 at FP3's ~$0.035 per call. Running out of credit isn't the system's fault, so re-running these is in the spirit of the outage rule. Say so in the report. Alternatively, re-run all 96 checker runs for consistency (≤ 192 calls). The team decides, and the cost is confirmed first.
 4. Regenerate `tables.md` with `score.ts`.
+
+---
+
+## PR #3 "Filled In My Assigned Section Of The README" (2026-12-15, head `321b2a7`): not merged
+
+One commit on the `fp4` tip (`bcc8653`). It targets `fp4` and only fills in the README's "Evaluation (Part 4)" section. The commands,
+the cap and resume behavior and the limitations match the scripts. Commented on GitHub.
+- **Blocker:** "Summary of results" quotes the invalid checker numbers from PR #2 (35% vs 80%, the per-tier recall).
+  The limitations paragraph says the credit failures affect only tokens and latency, but they affect accuracy too. It should wait
+  for the re-run, or use a "pending re-run" placeholder.
+- Baseline "never under-tiered (0 of 21)": row 3 excludes error/unclear, and the baseline's 7 T4 misses were refusals. Needs a qualifier.
+- The PR description promises a multi-agent design justification (Code Auditor text-location isolation), but it isn't in the diff or on any branch.

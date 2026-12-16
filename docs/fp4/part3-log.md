@@ -11,6 +11,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
    - [ ] Pranav, PR #2 (`eval-followups`): base is now `fp4`, and the code and tests are fine (121/121). **Not merged (2026-12-15):** the saved checker results are invalid. The account ran out of credit, so 56 of 96 checker runs lost model calls but were scored as real answers. Needed: stop on account-level rejections, have `score.ts` count runs with `llm_failures` as failed, re-run the affected rows, and regenerate `tables.md`. Details in `docs/fp4/pr-review-pranav.md`.
+   - [ ] Pranav, PR #3 (`readme-update`: Part 4 README section): **not merged (2026-12-15).** Its results summary uses PR #2's invalid checker numbers, and the design justification its description mentions is missing. Commented on GitHub.
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
