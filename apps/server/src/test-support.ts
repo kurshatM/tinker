@@ -7,6 +7,7 @@ import { type AppDeps, createApp } from "./index.js";
 import type { IActionExecutor } from "./review/executor.js";
 import type { RunCase } from "./review/jobs.js";
 import { InMemoryReviewStore } from "./review/memory-store.js";
+import type { CheckerRouteDeps } from "./routes/checker.js";
 import type { ReviewRouteDeps } from "./routes/review.js";
 
 export const TOKEN = "test-token-0123456789abcdef0123456789abcdef";
@@ -46,6 +47,10 @@ export interface SetupOptions {
   store?: InMemoryReviewStore;
   executor?: IActionExecutor;
   runCase?: RunCase;
+  /** Part 2 wiring: precedent store and decision hooks. */
+  precedents?: CheckerRouteDeps["precedents"];
+  onDecisionSaved?: CheckerRouteDeps["onDecisionSaved"];
+  onEvaluationSaved?: CheckerRouteDeps["onEvaluationSaved"];
   reviewWebDir?: AppDeps["reviewWebDir"];
 }
 
@@ -63,6 +68,9 @@ export async function setup(opts: SetupOptions = {}) {
       corpus: loadCorpus(),
       ...(opts.executor ? { executor: opts.executor } : {}),
       ...(opts.runCase ? { runCase: opts.runCase } : {}),
+      ...(opts.precedents ? { precedents: opts.precedents } : {}),
+      ...(opts.onDecisionSaved ? { onDecisionSaved: opts.onDecisionSaved } : {}),
+      ...(opts.onEvaluationSaved ? { onEvaluationSaved: opts.onEvaluationSaved } : {}),
     },
     corsOrigins: [],
     reviewWebDir: opts.reviewWebDir ?? null,

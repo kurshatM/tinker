@@ -22,6 +22,13 @@
       "when": 1797109420327,
       "tag": "0002_fp4_review",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797460651284,
+      "tag": "0003_fp4_precedents",
+      "breakpoints": true
     }
   ]
 }

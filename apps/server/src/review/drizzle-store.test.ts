@@ -36,7 +36,7 @@ describe.skipIf(!url)("DrizzleReviewStore (Postgres)", () => {
     const here = fileURLToPath(new URL(".", import.meta.url));
     await migrate(db, { migrationsFolder: join(here, "..", "db", "migrations") });
     await db.execute(
-      sql`truncate action_executions, review_decisions, run_jobs, custom_cases, case_evaluations`,
+      sql`truncate tinker_sim_actions, precedents, action_executions, review_decisions, run_jobs, custom_cases, case_evaluations`,
     );
   });
   afterAll(async () => {

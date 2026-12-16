@@ -19,7 +19,14 @@ export function buildReviewServices(deps: CheckerRouteDeps): ReviewRouteDeps {
   return {
     store: deps.store,
     corpus: deps.corpus,
-    runner: new JobRunner(deps.store, runCase, precedents, deps.maxConcurrentRuns ?? 2),
+    runner: new JobRunner(
+      deps.store,
+      runCase,
+      precedents,
+      deps.maxConcurrentRuns ?? 2,
+      console,
+      deps.onEvaluationSaved,
+    ),
     decisions: new DecisionService(deps.store, executor, deps.policy, deps.onDecisionSaved),
   };
 }

@@ -11,3 +11,4 @@ export * from "./api-usage";
 export * from "./shared-mods";
 export * from "./case-evaluations";
 export * from "./review";
+export * from "./precedents";

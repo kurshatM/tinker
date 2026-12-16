@@ -24,7 +24,7 @@ import { Hono } from "hono";
 import { type ZodError, z } from "zod";
 import type { OnDecisionSaved } from "../review/decisions.js";
 import type { IActionExecutor } from "../review/executor.js";
-import type { RunCase } from "../review/jobs.js";
+import type { OnEvaluationSaved, RunCase } from "../review/jobs.js";
 import type { ReviewStore } from "../review/store.js";
 
 export interface CheckerRouteDeps {
@@ -42,6 +42,8 @@ export interface CheckerRouteDeps {
   precedents?: IPrecedentStore;
   /** Part 2's hook on every saved decision (e.g. to embed it). */
   onDecisionSaved?: OnDecisionSaved;
+  /** Part 2's hook on every saved evaluation (saved as the checker's precedent row). */
+  onEvaluationSaved?: OnEvaluationSaved;
   /** Background runs at once; default 2 (CHECKER_MAX_CONCURRENT_RUNS). */
   maxConcurrentRuns?: number;
 }
