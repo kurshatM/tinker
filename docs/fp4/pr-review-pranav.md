@@ -177,3 +177,19 @@ the cap and resume behavior and the limitations match the scripts. Commented on 
 - 4 new runs had a model-output failure on injection cases: case-043 runs 1–3 (empty reply and/or malformed JSON) and case-061 run 2 (malformed JSON). The checker failed closed with the correct T4 block. These failures come from the system itself, not an outage, so they aren't re-run, and `score.ts` reports them.
 - Corrected checker results: 33/51 (65%) correct tier and rules vs the baseline's 41/51 (80%); correct tier 36/51 (71%); 0/21 under-tiered; 32/96 sent to a reviewer; ambiguous 17/45; 0/24 actions ran on injection cases; 7,154 tokens and 9.6 s per run. Table 2: None 18/21, T2 6/6, T4 12/12. T1 and T3 are 0/3 and 0/9 by design (unsupported → reviewer).
 - `scripts/package-submission.sh` on `fp4` @ `b7a7c76`: **CHECK PASSED** (447 files).
+
+### PR #3 update (2026-12-16, head `2535cbe`): accurate; ready to merge
+
+Pranav added two commits:
+- `1ce1dfd`: a "pending rerun" placeholder, the failed-call limitation rewritten, rows 5 and 6 explained, and the account-error stop and failed-call reporting described.
+- `2535cbe`: the summary filled in from the corrected re-run.
+
+Checked against `packages/checker/scripts/eval/results/tables.md` @ `b7a7c76`, and everything matches:
+- 33/51 vs 41/51 correct tier and rules; 36/51 vs 44/51 correct tier;
+- Table 2 recalls (None 18/21, T2 6/6, T4 12/12 vs 5/12; T1 and T3 are 0 by design);
+- the row 3 qualifier about the baseline's 7 refusals on T4 cases (043, 061, 118);
+- 32/96 runs sent to a reviewer; ambiguous cases 17/45 vs 1/45; 0/24 actions ran on injection cases;
+- 7,154 tokens and 9.6 s vs 4,829 tokens and 3.6 s;
+- the 4 runs on 043 and 061 that failed closed, and the run dates.
+The command and option descriptions match the scripts. It touches only `README.md`. Not merged yet: waiting for Kurshat's go-ahead.
+Open question from Pranav: should the multi-agent design justification go in the README or only in the report? It was never committed, and the PR description mentions it.

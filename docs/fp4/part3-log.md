@@ -11,7 +11,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
    - [x] Pranav, PR #2 (`eval-followups`): merged into `fp4` as `b7a7c76` on 2026-12-16, together with the re-run of the 56 checker runs lost to the credit outage (`eval-rerun`, `8a7d9f8`). Corrected checker: 33/51 (65%) vs the baseline's 41/51 (80%). Details in `docs/fp4/pr-review-pranav.md`.
-   - [ ] PR #3 (`readme-update`: Part 4 README section): **not merged.** Its results summary still has the old invalid checker numbers. Update it from `packages/checker/scripts/eval/results/tables.md` (corrected 2026-12-16). Its description also mentions a design justification that isn't in the diff. Pranav says he's done, so we may have to finish it ourselves.
+   - [ ] PR #3 (`readme-update`: Part 4 README section): Pranav updated it with the corrected numbers (`2535cbe`). Checked against `tables.md` on 2026-12-16; it's accurate and touches only the README. **Waiting for Kurshat's go-ahead to merge.** Open: should the design justification go in the README or only in the report?
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
