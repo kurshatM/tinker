@@ -191,5 +191,5 @@ Checked against `packages/checker/scripts/eval/results/tables.md` @ `b7a7c76`, a
 - 32/96 runs sent to a reviewer; ambiguous cases 17/45 vs 1/45; 0/24 actions ran on injection cases;
 - 7,154 tokens and 9.6 s vs 4,829 tokens and 3.6 s;
 - the 4 runs on 043 and 061 that failed closed, and the run dates.
-The command and option descriptions match the scripts. It touches only `README.md`. Not merged yet: waiting for Kurshat's go-ahead.
-Open question from Pranav: should the multi-agent design justification go in the README or only in the report? It was never committed, and the PR description mentions it.
+The command and option descriptions match the scripts. It touches only `README.md`. Merged into `fp4` as `d8d43b1` on 2026-12-16 with Kurshat's go-ahead.
+Pranav's question about the design justification, answered on the PR: report only, citing `code-auditor.ts` (the auditor never receives page text).

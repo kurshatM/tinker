@@ -11,7 +11,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
    - [x] Pranav, PR #2 (`eval-followups`): merged into `fp4` as `b7a7c76` on 2026-12-16, together with the re-run of the 56 checker runs lost to the credit outage (`eval-rerun`, `8a7d9f8`). Corrected checker: 33/51 (65%) vs the baseline's 41/51 (80%). Details in `docs/fp4/pr-review-pranav.md`.
-   - [ ] PR #3 (`readme-update`: Part 4 README section): Pranav updated it with the corrected numbers (`2535cbe`). Checked against `tables.md` on 2026-12-16; it's accurate and touches only the README. **Waiting for Kurshat's go-ahead to merge.** Open: should the design justification go in the README or only in the report?
+   - [x] PR #3 (`readme-update`: Part 4 README section): merged into `fp4` as `d8d43b1` on 2026-12-16. The design justification goes in the report only (answered on the PR).
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
@@ -76,7 +76,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
 | Part 2 | Write tool: not on any branch yet | `StubActionExecutor` (`apps/server/src/review/executor.ts`): records what it would do, changes nothing |
 | Part 2 | Embedding precedent search (pgvector) and the precedent/decision schema | `ReviewDecisionPrecedentStore` (`apps/server/src/review/precedents.ts`): rule + request-word + site overlap over `review_decisions` |
-| Part 4 | PRs #1 and #2 merged; saved results corrected 2026-12-16 (zip check passes). PR #3 (README section) needs the corrected numbers | n/a |
+| Part 4 | Done: PRs #1, #2 and #3 merged (2026-12-16). Design justification goes in the report. Re-run the eval on the final system if Parts 1/2 change the pipeline (team decision) | n/a |
 
 Open questions for each are in `docs/fp4/api-contract.md`.
 
