@@ -29,7 +29,8 @@
  * `--retry-outages` (redo only runs that failed from an outage),
  * `--cases=case-001,case-004` (smoke test on non-golden cases, saved to
  * `results/smoke.jsonl`; only here may `--runs` change the run count),
- * `--out=<file.jsonl>`, `--golden=<golden.csv>`.
+ * `--out=<file.jsonl>`, `--golden=<golden.csv>`, `--no-embeddings` (checker
+ * smoke tests without GEMINI_API_KEY: precedents ranked by rule overlap).
  *
  * @packageDocumentation
  */
@@ -37,6 +38,7 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { embedderFromEnv } from "../../src/adapters/gemini-embedder.js";
 import { DEFAULT_CHECKER_MODEL } from "../../src/adapters/llm.js";
 import type { CaseInput } from "../../src/api.js";
 import { loadCorpus } from "../../src/case/case.js";
@@ -144,7 +146,9 @@ const inputs: CaseInput[] = ids.map((id) => {
  * Past decisions every run starts from. Refused if any describes a golden case,
  * since that decision would leak the case's label.
  */
-const starting = loadStartingPrecedents(join(here, "starting-precedents.json"));
+const starting = loadStartingPrecedents(
+  join(here, "..", "..", "src", "precedents", "starting-precedents.json"),
+);
 const leaked = starting.filter((p) => goldenIds.includes(p.caseId));
 if (leaked.length) {
   console.error(
@@ -205,6 +209,29 @@ const apiKey: string = envKey;
 /** The model both systems use. */
 const model = process.env.CHECKER_MODEL || DEFAULT_CHECKER_MODEL;
 console.log(`Model ${model}.`);
+/**
+ * The checker's precedent search embeds with Gemini, as in the app. Required
+ * for checker runs so the evaluation measures the real retriever;
+ * `--no-embeddings` falls back to rule overlap (smoke tests only).
+ */
+const embedder = system === "checker" ? embedderFromEnv(process.env) : null;
+if (system === "checker" && !embedder && args["no-embeddings"] !== "true") {
+  console.error(
+    "GEMINI_API_KEY is not set (env or apps/server/.env); the checker's precedent search needs it. Use --no-embeddings only for smoke tests.",
+  );
+  process.exit(2);
+}
+if (embedder) {
+  // One embedding call before any model call, so a bad key or model stops the
+  // evaluation here instead of failing every run's precedent search.
+  try {
+    await embedder.embed(["preflight"], "query");
+  } catch (err) {
+    console.error(`Precedent embeddings don't work: ${(err as Error).message}`);
+    process.exit(2);
+  }
+  console.log(`Precedent embeddings: ${embedder.model} (${embedder.dimensions} dimensions).`);
+}
 setCallCap(maxCalls);
 
 /** Raw policy text for the baseline's prompt. */
@@ -290,12 +317,9 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
     }
   } else {
     const llm = new MeteredGraderLlm({ apiKey, model });
+    const precedents = new InMemoryPrecedentStore(starting, { embedder });
     try {
-      const r = await evaluateCase(input, {
-        llm,
-        policy,
-        precedents: new InMemoryPrecedentStore(starting),
-      });
+      const r = await evaluateCase(input, { llm, policy, precedents });
       row.verdict = mapVerdict(r.verdict);
       row.rules = uniqueSorted(r.verdict.citedRules);
       row.raw_verdict = r.verdict.verdict;
@@ -307,8 +331,13 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
     }
     row.input_tokens = llm.inputTokens;
     row.output_tokens = llm.outputTokens;
-    row.llm_failures = llm.failures;
-    row.outage = [row.error ?? "", ...llm.failures].some((e) => e !== "" && isOutage(e));
+    // A failed precedent search doesn't stop the run (the case is decided
+    // without precedents), but it is saved with the run like a failed call.
+    row.llm_failures = [
+      ...llm.failures,
+      ...precedents.failures.map((f) => `search_precedents: ${f}`),
+    ];
+    row.outage = [row.error ?? "", ...row.llm_failures].some((e) => e !== "" && isOutage(e));
   }
 
   if ([row.error ?? "", ...row.llm_failures].some((e) => e.startsWith(CAP_REACHED))) return null;
