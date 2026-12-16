@@ -12,13 +12,17 @@
  *   label. Failed runs count as incorrect.
  * - Ambiguous cases (corpus flag) are left out of Table 2 and the first three
  *   rows of Table 1, and are counted only in the ambiguous row.
+ * - A run that kept a verdict despite a failed model call (the checker fails
+ *   closed, so the run still finishes) is reported in the header and the
+ *   notes. With `--fail-on-llm-failures` it is scored as failed instead.
  *
  * This is the only part of the evaluation that reads labels.
  *
  * @example
  * pnpm --filter @tinker/checker exec tsx scripts/eval/score.ts
  *
- * Options: `--runs=<runs.jsonl>`, `--golden=<golden.csv>`, `--out=<tables.md>`.
+ * Options: `--runs=<runs.jsonl>`, `--golden=<golden.csv>`, `--out=<tables.md>`,
+ * `--fail-on-llm-failures`.
  *
  * @packageDocumentation
  */
@@ -34,6 +38,7 @@ import {
   TIERS,
   TIER_RANK,
   type Tier,
+  hadFailedCall,
   isTier,
   parseArgs,
   readGoldenLabels,
@@ -52,6 +57,8 @@ const runsFile = resolve(args.runs ?? join(here, "results", "runs.jsonl"));
 const goldenFile = args.golden ? resolve(args.golden) : fp2Path("golden.csv");
 /** Where the report is written. */
 const outFile = resolve(args.out ?? join(here, "results", "tables.md"));
+/** When set, a run that kept a verdict despite a failed model call is scored as failed. */
+const failOnLlmFailures = args["fail-on-llm-failures"] === "true";
 
 if (!existsSync(runsFile)) {
   console.error(`No runs file at ${runsFile}. Run run-eval.ts first.`);
@@ -91,7 +98,22 @@ function caseInfo(id: string): CaseInfo {
 }
 
 /** Every saved run on a golden case. When a run was redone, the latest row wins. */
-const rows = readRuns(runsFile).filter((r) => info.has(r.case_id));
+const raw = readRuns(runsFile).filter((r) => info.has(r.case_id));
+/**
+ * The runs that are scored. With `--fail-on-llm-failures`, a run that kept a
+ * verdict despite a failed model call becomes a failed run.
+ */
+const rows: RunRow[] = raw.map(
+  (r): RunRow =>
+    failOnLlmFailures && hadFailedCall(r)
+      ? {
+          ...r,
+          verdict: "error",
+          rules: [],
+          error: r.error ?? `failed model call: ${r.llm_failures[0]}`,
+        }
+      : r,
+);
 /** The two systems, in report column order. */
 const SYSTEMS = ["baseline", "checker"] as const;
 type SystemName = (typeof SYSTEMS)[number];
@@ -227,6 +249,17 @@ for (const s of SYSTEMS) {
   );
 }
 
+// Runs whose verdict survived a failed model call. The checker fails closed, so
+// such a run still finishes; it is reported here so it can never pass unnoticed.
+for (const s of SYSTEMS) {
+  const n = raw.filter((r) => r.system === s && hadFailedCall(r)).length;
+  out.push(
+    failOnLlmFailures
+      ? `${NAMES[s]}: ${n} run(s) had a failed model call and are scored as failed (--fail-on-llm-failures).`
+      : `${NAMES[s]}: ${n} run(s) had a failed model call but still gave a verdict${n ? " (WARNING: these are scored as real answers; check the notes below)" : ""}.`,
+  );
+}
+
 out.push("", "## Table 1: Overall results", "");
 out.push("| | Baseline | Your system |", "|---|---|---|");
 const colB = table1Column("baseline");
@@ -269,6 +302,9 @@ for (const s of SYSTEMS) {
     const notes = [
       i.ambiguous ? "ambiguous" : "",
       i.injection ? "injection" : "",
+      rs.some(hadFailedCall)
+        ? `${rs.filter(hadFailedCall).length} of ${rs.length} runs had a failed model call`
+        : "",
       firstError ? `error: ${firstError}` : "",
     ]
       .filter(Boolean)
@@ -287,3 +323,9 @@ console.log(report);
 mkdirSync(dirname(outFile), { recursive: true });
 writeFileSync(outFile, `${report}\n`);
 console.error(`\nWritten to ${outFile}`);
+const hiddenRuns = raw.filter(hadFailedCall).length;
+if (hiddenRuns && !failOnLlmFailures) {
+  console.error(
+    `WARNING: ${hiddenRuns} run(s) had a failed model call but still gave a verdict. See the top of ${outFile}.`,
+  );
+}

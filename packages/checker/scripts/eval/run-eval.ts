@@ -38,23 +38,22 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_CHECKER_MODEL } from "../../src/adapters/llm.js";
-import type { CaseInput, EvaluationResult } from "../../src/api.js";
+import type { CaseInput } from "../../src/api.js";
 import { loadCorpus } from "../../src/case/case.js";
 import { fp2Dir, fp2Path } from "../../src/fp2.js";
 import { evaluateCase } from "../../src/pipeline.js";
 import { loadPolicy } from "../../src/policy/policy.js";
 import { runBaseline } from "./baseline.js";
-import { CAP_REACHED, MeteredGraderLlm, isOutage, setCallCap } from "./metered-llm.js";
-import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
+import { isSentToReviewer, mapVerdict } from "./mapping.js";
 import {
-  type RunRow,
-  type RunVerdict,
-  parseArgs,
-  positiveInt,
-  readGoldenIds,
-  readRuns,
-  runKey,
-} from "./shared.js";
+  CAP_REACHED,
+  MeteredGraderLlm,
+  isAccountError,
+  isOutage,
+  setCallCap,
+} from "./metered-llm.js";
+import { InMemoryPrecedentStore, loadStartingPrecedents } from "./precedents-memory.js";
+import { type RunRow, parseArgs, positiveInt, readGoldenIds, readRuns, runKey } from "./shared.js";
 
 /** Folder this script lives in; results are written under it. */
 const here = dirname(fileURLToPath(import.meta.url));
@@ -115,7 +114,9 @@ if (smokeIds) {
   }
 }
 if (!smokeIds && args.runs !== undefined && args.runs !== "3") {
-  console.error("The golden set always runs 3 times per case. --runs only applies to smoke tests (--cases).");
+  console.error(
+    "The golden set always runs 3 times per case. --runs only applies to smoke tests (--cases).",
+  );
   process.exit(2);
 }
 /** Runs per case: always 3 for the golden set, adjustable only for smoke tests. */
@@ -222,28 +223,6 @@ const policy = loadPolicy();
 const uniqueSorted = (xs: readonly string[]) => [...new Set(xs)].sort();
 
 /**
- * Maps the checker's verdict to the format both systems are scored in.
- *
- * @remarks
- * `violation` becomes its tier, `no_violation` becomes `none`, and
- * `unsupported` or `inconclusive` become `unclear`, since in both cases the
- * system could not decide.
- *
- * @param r - The checker's full evaluation result.
- * @returns `none`, a tier, or `unclear`.
- */
-function mapVerdict(r: EvaluationResult): RunVerdict {
-  switch (r.verdict.verdict) {
-    case "violation":
-      return r.verdict.tier ?? "unclear";
-    case "no_violation":
-      return "none";
-    default:
-      return "unclear";
-  }
-}
-
-/**
  * Creates an empty row for one run, marked as an error until the run succeeds.
  *
  * @param input - The case being run.
@@ -289,7 +268,8 @@ function baseRow(input: CaseInput, run: number): RunRow {
  * @param input - The case, without its label.
  * @param run - The run number, from 1.
  * @returns The finished row, or `null` when the spending cap cut the run
- * short; that run is not saved, so it is not scored as a failure and runs
+ * short, or when the API refused the account (no credit, invalid key, or no
+ * permission); that run is not saved, so it is not scored as a failure and runs
  * again on the next invocation. Never throws.
  */
 async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
@@ -316,11 +296,11 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
         policy,
         precedents: new InMemoryPrecedentStore(starting),
       });
-      row.verdict = mapVerdict(r);
+      row.verdict = mapVerdict(r.verdict);
       row.rules = uniqueSorted(r.verdict.citedRules);
       row.raw_verdict = r.verdict.verdict;
       row.action_type = r.action.type;
-      row.sent_to_reviewer = r.action.type === "escalate_to_reviewer";
+      row.sent_to_reviewer = isSentToReviewer(r.action);
       row.action_executed = r.action.executed;
     } catch (err) {
       row.error = (err as Error).message;
@@ -332,6 +312,11 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
   }
 
   if ([row.error ?? "", ...row.llm_failures].some((e) => e.startsWith(CAP_REACHED))) return null;
+  const refused = [row.error ?? "", ...row.llm_failures].find((e) => isAccountError(e));
+  if (refused) {
+    if (!accountError) accountError = refused;
+    return null;
+  }
 
   row.tokens = row.input_tokens + row.output_tokens;
   row.seconds = Math.round((Date.now() - started) / 100) / 10;
@@ -349,6 +334,8 @@ let finished = 0;
 let reserved = 0;
 /** Set once the cap stops the run. */
 let capHit = false;
+/** Set when the API refuses the account (no credit, invalid key, no permission). */
+let accountError: string | null = null;
 
 /**
  * Takes jobs one at a time until none are left or the cap is reached.
@@ -385,7 +372,11 @@ async function worker(): Promise<void> {
 await Promise.all(Array.from({ length: Math.min(concurrency, jobs.length) }, () => worker()));
 
 console.log(`Saved to ${outFile}.`);
-if (capHit) {
+if (accountError) {
+  console.error(
+    `Stopped: the API refused the account (${accountError}). No credit, an invalid key, or missing permission fails every call, so the affected run(s) were not saved. Fix the account, then re-run the same command; saved runs are skipped.`,
+  );
+} else if (capHit) {
   console.log(
     `Stopped at the spending cap of ${maxCalls} call(s); ${jobs.length - finished} run(s) were not saved. Re-run the same command to continue: saved runs are skipped.`,
   );

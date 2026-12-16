@@ -135,7 +135,12 @@ export async function runBaseline(
   try {
     json = extractJson(r.text);
   } catch (err) {
-    return { ok: false, error: (err as Error).message, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
+    return {
+      ok: false,
+      error: (err as Error).message,
+      inputTokens: r.inputTokens,
+      outputTokens: r.outputTokens,
+    };
   }
   const parsed = baselineSchema.safeParse(json);
   if (!parsed.success) {
@@ -149,5 +154,10 @@ export async function runBaseline(
       outputTokens: r.outputTokens,
     };
   }
-  return { ok: true, answer: parsed.data, inputTokens: r.inputTokens, outputTokens: r.outputTokens };
+  return {
+    ok: true,
+    answer: parsed.data,
+    inputTokens: r.inputTokens,
+    outputTokens: r.outputTokens,
+  };
 }
