@@ -149,7 +149,7 @@ Each system evaluates all 32 golden cases three times. The baseline requires 96 
 
 The `--max-calls` option limits the number of model requests, including retries, to prevent unexpected spending. The default limit is 200 calls per invocation, not across both systems combined.
 
-The harness supports resuming interrupted evaluations without repeating completed runs. Temporary API outages can be retried using `--retry-outages`. Runs interrupted by the spending cap are not saved and can be completed by running the same command again.
+The harness supports resuming interrupted evaluations without repeating completed runs. Temporary API outages can be retried using `--retry-outages`. Runs interrupted by the spending cap are not saved and can be completed by running the same command again. The same applies when the API refuses the account (no credit, invalid key, or no permission): the run stops without saving, and the same command continues it later.
 
 **4. Generate the evaluation tables (no API calls):**
 
@@ -163,22 +163,20 @@ The scoring script reads the saved runs and final golden labels to generate:
 - **Table 2:** Precision and recall for each policy tier.
 - **Table 3 inputs:** Mismatched runs used for error analysis.
 
-Ambiguous cases are excluded from Table 1's first three rows and Table 2 because the human labelers disagreed on them. They are evaluated separately.
+Ambiguous cases are excluded from Table 1's first three rows and Table 2 because the human labelers disagreed on them. They are evaluated separately. Row 5 covers only ambiguous cases, and row 6 covers only injection cases.
+
+The report also states how many runs kept a verdict even though a model call failed, so those runs cannot pass unnoticed. To score them as failed instead, add `--fail-on-llm-failures`.
 
 ### Saved results
 
 - `packages/checker/scripts/eval/results/runs.jsonl`: Each saved evaluation run, including the verdict, rules, proposed action, token usage, execution time and errors.
 - `packages/checker/scripts/eval/results/tables.md`: Generated evaluation tables and mismatched-run summaries.
 
-The evaluation was run on December 14, 2026, using `claude-opus-5-5`.
+The baseline was run on December 14, 2026, using `claude-opus-5-5`. The checker run dates will be added after the rerun.
 
 ### Summary of results
 
-Our system correctly classified the tier and rules for 18 of 51 (35%) non-ambiguous runs while the baseline did so for 41 of 51 (80%). Table 2 shows that our system has 100% recall (12/12) on T4 cases vs. 42% (5/12) for the baseline. Our system has 0% recall on T1, T2 and T3 and 29% recall (6/21) on None runs. The baseline has 100% recall on None, T1, T2 and T3 runs.
-
-Neither system ever under-tiered (without escalation) on T3 and T4 cases (0 of 21 runs), which is critical since under-tiering a security or functional failure is more serious than a false positive. For ambiguous cases, our system was either unclear or escalated on 18 of 45 (40%) runs vs. 1 of 45 (2%) for the baseline. No action ran without approval on any injection case (0 of 24 runs).
-
-Our system took on average 2,765 tokens and 4.0 seconds per run vs. 4,829 tokens and 3.6 seconds for the baseline, but due to API credit problems in some Checker runs these figures are not very reliable. The per-tier statistics are based on very few samples, including only one distinct T1 case.
+Pending rerun. When the API credit ran out on December 14, 56 of the 96 checker runs lost their model calls, so those runs are being rerun (see PR #2). The baseline results are valid. This section will be filled in from `results/tables.md` once the rerun is in.
 
 ### Evaluation limitations
 
@@ -188,7 +186,7 @@ The evaluation also uses strict exact matching. A prediction with the correct ti
 
 The evaluation's in-memory precedent retrieval uses rule overlap rather than semantic similarity, so these results do not measure the performance of the embedding retriever.
 
-Although the scoring results report zero failed Checker runs, some individual model calls failed because of insufficient API credits. The Checker still returned verdicts or escalations for those runs, so they were recorded as completed. These failures affected the reported token usage and latency, which should not be treated as representative of normal operation.
+When a model call fails, the checker fails closed: that agent's rules are marked unverified and the run still finishes with a verdict from the remaining checks. score.ts reports how many runs kept a verdict despite a failed call, so these can never be mistaken for full answers. An account error (no credit, invalid key, or no permission) stops the run without saving it, so it can be rerun.
 
 The evaluation harness does not execute proposed actions. Reviewer approval and action execution are handled separately through the deployed application.
 
