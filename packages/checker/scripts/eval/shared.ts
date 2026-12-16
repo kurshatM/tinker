@@ -343,3 +343,21 @@ export function readGoldenLabels(text: string): Map<string, GoldenLabel> {
   }
   return out;
 }
+
+/**
+ * Decides whether a run kept a verdict even though a model call inside it
+ * failed.
+ *
+ * @remarks
+ * The checker fails closed: a failed call marks that agent's rules unverified,
+ * and the run still finishes with a verdict from the remaining checks. That
+ * verdict is real system behavior, but it was not made with every model call,
+ * so the scoring script reports these runs instead of hiding them. A run whose
+ * verdict is already `error` is counted as failed elsewhere, so it is excluded.
+ *
+ * @param r - A saved run.
+ * @returns `true` when the run has a verdict and at least one failed model call.
+ */
+export function hadFailedCall(r: Pick<RunRow, "verdict" | "llm_failures">): boolean {
+  return r.verdict !== "error" && r.llm_failures.length > 0;
+}
