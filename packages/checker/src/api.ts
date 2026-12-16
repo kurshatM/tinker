@@ -267,6 +267,17 @@ export interface Verdict {
   unsupportedReasons: string[];
   /** In-scope rules that could not be verified (never treated as passing). */
   unverifiedRules: string[];
+  /** Past decisions with similar facts the Adjudicator was given (search_precedents). */
+  precedents?: PrecedentRef[];
+}
+
+/** A past decision as listed on a verdict. */
+export interface PrecedentRef {
+  caseId: string;
+  verdict: string;
+  rules: string[];
+  similarity: number;
+  decidedBy?: "reviewer" | "seed" | "checker";
 }
 
 export type ActionType =

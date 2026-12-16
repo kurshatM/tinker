@@ -1,11 +1,15 @@
 // Tinker Checker pipeline: Supervisor → specialist(s) → Precedent Retriever
-// (stub) → Adjudicator → Action. Grading only — nothing is executed.
+// → Adjudicator → Action. Grading only — nothing is executed.
 
 import { proposeAction } from "./agents/action.js";
 import { adjudicate } from "./agents/adjudicator.js";
 import { runCodeAuditor } from "./agents/code-auditor.js";
 import { type InspectorOutcome, runPageInspector } from "./agents/page-inspector.js";
-import { type IPrecedentStore, StubPrecedentStore } from "./agents/precedent-retriever.js";
+import {
+  type IPrecedentStore,
+  type Precedent,
+  StubPrecedentStore,
+} from "./agents/precedent-retriever.js";
 import { buildContext, followUpUnexplainedDestinations, route } from "./agents/supervisor.js";
 import type {
   CaseInput,
@@ -17,6 +21,7 @@ import type {
 } from "./api.js";
 import { type Policy, loadPolicy, rulesForTier } from "./policy/policy.js";
 import type { IGraderLlm } from "./ports/IGraderLlm.js";
+import { describeCase } from "./precedents/precedents.js";
 
 export interface CheckerDeps {
   llm: IGraderLlm;
@@ -111,42 +116,78 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
     }
   }
 
-  // Precedent Retriever (stub until FP4).
-  const needsPrecedents = findings.filter(
-    (f) => f.status === "violated" || f.status === "unverified",
-  );
-  if (needsPrecedents.length) {
-    const ruleIds = [...new Set(needsPrecedents.map((f) => f.rule))];
-    const found = await precedents.search({
+  // Precedent Retriever: past decisions with similar facts, searched by
+  // meaning before every decision and handed to the Adjudicator. A failing
+  // store never stops the case: it is decided without precedents.
+  const ruleIds = [
+    ...new Set(
+      findings
+        .filter((f) => f.status === "violated" || f.status === "unverified")
+        .map((f) => f.rule),
+    ),
+  ];
+  const caseSummary = describeCase({
+    request: input.request,
+    mode: input.mode,
+    site: ctx.pageOrigin,
+    features: routing.features,
+    jsLines: input.js.trim() ? input.js.split("\n").length : 0,
+  });
+  const about = ruleIds.length ? ruleIds.join(", ") : "a case with no violated or unverified rule";
+  routing.invoked.push({
+    agent: "precedent_retriever",
+    reason: `Adjudicator consults past decisions with similar facts (${about})${precedents.kind === "stub" ? "; no precedent store is configured" : ""}`,
+    tiers: [],
+  });
+  let found: Precedent[] = [];
+  const searchStarted = Date.now();
+  try {
+    found = await precedents.search({
       site: ctx.pageOrigin,
       ruleIds,
       request: input.request,
-    });
-    routing.invoked.push({
-      agent: "precedent_retriever",
-      reason: `Adjudicator consults precedents for ${ruleIds.join(", ")}${precedents.kind === "stub" ? " (search_precedents is a stub in the alpha; deferred to FP4)" : ""}`,
-      tiers: [],
+      caseSummary,
     });
     ctx.evidence.add({
       tool: "search_precedents",
       agent: "precedent_retriever",
       source: "static",
-      summary: `${found.length} precedent(s) for ${ruleIds.join(", ")} on ${ctx.pageOrigin ?? "unknown origin"}${precedents.kind === "stub" ? " (stub store)" : ""}`,
+      summary: `${found.length} similar past decision(s) for ${about} on ${ctx.pageOrigin ?? "unknown origin"}${precedents.kind === "stub" ? " (stub store)" : ""}`,
       data: found,
     });
     ctx.trace.add(
       "precedent_retriever",
       "search_precedents",
-      `${found.length} result(s)${precedents.kind === "stub" ? " — stub, FP4" : ""}`,
+      found.length
+        ? found.map((p) => `${p.caseId} (${p.similarity})`).join(", ")
+        : `no similar past decision${precedents.kind === "stub" ? " (stub store)" : ""}`,
+      true,
+      Date.now() - searchStarted,
     );
-  } else {
-    routing.skipped.push({
+  } catch (err) {
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 300);
+    ctx.evidence.add({
+      tool: "search_precedents",
       agent: "precedent_retriever",
-      reason: "No violated or unverified rule to look up (search_precedents is a stub until FP4).",
+      source: "static",
+      summary: `search_precedents failed (${message}); the case is decided without past decisions`,
+      data: [],
     });
+    ctx.trace.add(
+      "precedent_retriever",
+      "search_precedents",
+      `failed: ${message}; continuing without precedents`,
+      false,
+      Date.now() - searchStarted,
+    );
   }
 
-  const verdict = adjudicate({ policy, findings, outOfScopeSignals: routing.outOfScopeSignals });
+  const verdict = adjudicate({
+    policy,
+    findings,
+    outOfScopeSignals: routing.outOfScopeSignals,
+    precedents: found,
+  });
   ctx.trace.add("adjudicator", "verdict", `${verdict.label}`);
   const action = proposeAction(policy, input, verdict, findings, ctx.evidence.items);
   ctx.trace.add(

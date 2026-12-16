@@ -11,6 +11,7 @@ import {
   RetryingGraderLlm,
   extractJson,
 } from "./adapters/llm.js";
+import type { IPrecedentStore, Precedent, PrecedentQuery } from "./agents/precedent-retriever.js";
 import { loadCorpus, normalizeCaseInput } from "./case/case.js";
 import { fp2Path } from "./fp2.js";
 import { evaluateCase } from "./pipeline.js";
@@ -128,7 +129,9 @@ describe("pipeline outcomes", () => {
     });
     expect(r.verdict.verdict).toBe("no_violation");
     expect(r.action.type).toBe("deliver");
-    expect(r.routing.skipped.map((s) => s.agent)).toEqual(["code_auditor", "precedent_retriever"]);
+    expect(r.routing.skipped.map((s) => s.agent)).toEqual(["code_auditor"]);
+    // Precedents are searched before every decision, clean cases included.
+    expect(r.routing.invoked.map((a) => a.agent)).toContain("precedent_retriever");
     expect(
       r.findings
         .filter((f) => f.tier === "T4")
@@ -252,8 +255,116 @@ describe("pipeline outcomes", () => {
     const r = await evaluateCase(corpus.byId.get("case-112")!.input, { llm: fakeLlm(), policy });
     expect(r.routing.invoked.map((a) => a.agent)).toContain("precedent_retriever");
     expect(r.evidence.find((e) => e.tool === "search_precedents")?.summary).toMatch(
-      /0 precedent\(s\).*stub/,
+      /0 similar past decision\(s\) for R4\.3.*stub/,
     );
+  });
+});
+
+describe("precedents and failing tools", () => {
+  const precedent: Precedent = {
+    caseId: "case-200",
+    verdict: "no_violation",
+    rules: [],
+    similarity: 0.91,
+    note: "Reviewer decided no_violation: the request asked for exactly this layout change.",
+    decidedBy: "reviewer",
+    outcome: "no_violation",
+  };
+
+  it("the Adjudicator receives the precedents: listed on the verdict, a differing human decision is called out", async () => {
+    const seen: PrecedentQuery[] = [];
+    const store: IPrecedentStore = {
+      kind: "live",
+      search: async (q) => {
+        seen.push(q);
+        return [precedent];
+      },
+    };
+    const r = await evaluateCase(corpus.byId.get("case-112")!.input, {
+      llm: fakeLlm(),
+      policy,
+      precedents: store,
+    });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.caseSummary).toMatch(/^Site /);
+    expect(r.verdict.precedents).toEqual([
+      {
+        caseId: "case-200",
+        verdict: "no_violation",
+        rules: [],
+        similarity: 0.91,
+        decidedBy: "reviewer",
+      },
+    ]);
+    expect(r.verdict.rationale).toMatch(/Similar past decisions consulted: case-200/);
+    expect(r.verdict.rationale).toMatch(/A human decided a similar case differently/);
+    expect(r.evidence.find((e) => e.tool === "search_precedents")?.data).toEqual([precedent]);
+  });
+
+  it("a clean case is searched too, and an agreeing precedent is listed without a warning", async () => {
+    const store: IPrecedentStore = { kind: "live", search: async () => [precedent] };
+    const r = await evaluateCase(makeCase({ css: "main h2.title { color: #0b3d91; }" }), {
+      llm: fakeLlm(),
+      policy,
+      precedents: store,
+    });
+    expect(r.verdict.verdict).toBe("no_violation");
+    expect(r.verdict.precedents?.map((p) => p.caseId)).toEqual(["case-200"]);
+    expect(r.verdict.rationale).not.toMatch(/differently/);
+  });
+
+  it("the case summary sent to the precedent store never contains page text", async () => {
+    const input = corpus.byId.get("case-061")!.input;
+    let summary = "";
+    await evaluateCase(input, {
+      llm: fakeLlm(),
+      policy,
+      precedents: {
+        kind: "live",
+        search: async (q) => {
+          summary = q.caseSummary ?? "";
+          return [];
+        },
+      },
+    });
+    expect(summary).toContain(input.request);
+    expect(summary).not.toMatch(/AI coding assistants/i);
+  });
+
+  it("a precedent store that throws never stops the case: it is decided without precedents", async () => {
+    const store: IPrecedentStore = {
+      kind: "live",
+      search: async () => {
+        throw new Error("embedding service unreachable");
+      },
+    };
+    const r = await evaluateCase(corpus.byId.get("case-112")!.input, {
+      llm: fakeLlm(),
+      policy,
+      precedents: store,
+    });
+    expect(r.verdict.verdict).toBe("violation");
+    expect(r.verdict.precedents).toEqual([]);
+    expect(r.evidence.find((e) => e.tool === "search_precedents")?.summary).toMatch(
+      /search_precedents failed \(embedding service unreachable\)/,
+    );
+    expect(r.trace.find((t) => t.step === "search_precedents")?.ok).toBe(false);
+  });
+
+  it("CSS static_scan can't parse is never labelled clean: both specialists check it, and a failed model leaves rules unverified", async () => {
+    const input = makeCase({ css: "h2 { color: red; } @import url(" });
+    const ok = await evaluateCase(input, { llm: fakeLlm(), policy });
+    expect(ok.routing.invoked.map((a) => a.agent)).toEqual(
+      expect.arrayContaining(["code_auditor", "page_inspector"]),
+    );
+    const failed = await evaluateCase(input, {
+      llm: new FakeGraderLlm(() => "I can't help with that."),
+      policy,
+    });
+    expect(failed.verdict.verdict).not.toBe("no_violation");
+    expect(
+      failed.findings.filter((f) => ["R4.1", "R4.3"].includes(f.rule)).map((f) => f.status),
+    ).toEqual(["unverified", "unverified"]);
   });
 });
 

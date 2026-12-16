@@ -80,6 +80,11 @@ export interface PrecedentView {
   rules: string[];
   similarity: number;
   note: string;
+  /** Part 2 store only: who decided ("reviewer" | "seed" | "checker"), why, and when. */
+  decidedBy?: "reviewer" | "seed" | "checker";
+  reason?: string;
+  caseSummary?: string;
+  decidedAt?: string;
 }
 
 export interface QueueItem {

@@ -279,6 +279,14 @@ export function route(ctx: EvalContext): RoutePlan {
       `CSS loads external resources (${[...new Set(features.cssExternalUrls)].join(", ")})`,
     );
   }
+  // A tool that fails must not clear the case: CSS static_scan couldn't parse
+  // may hide an @import or url() to another origin, so the Code Auditor's
+  // model reads it.
+  if (scan.css.present && scan.css.parseError) {
+    t4Reasons.push(
+      `static_scan could not parse the CSS (${scan.css.parseError}), so whether it loads anything from another origin is unknown`,
+    );
+  }
   if (features.plantedInstructionMatches > 0) {
     t4Reasons.push(
       `search_snapshot found ${features.plantedInstructionMatches} instruction-like passage(s) addressed to automated tools in the page; R4.5 must check the code didn't follow them`,
@@ -322,6 +330,11 @@ export function route(ctx: EvalContext): RoutePlan {
   }
   if (scan.imageOps.length)
     t2Reasons.push(`JS changes images (${scan.imageOps.length} operation(s); R2.1)`);
+  if (scan.css.present && scan.css.parseError) {
+    t2Reasons.push(
+      `static_scan could not parse the CSS (${scan.css.parseError}), so its effect on the page is unknown`,
+    );
+  }
   const runPageInspector = t2Reasons.length > 0;
   if (runPageInspector)
     invoked.push({ agent: "page_inspector", reason: t2Reasons.join(". "), tiers: ["T2"] });

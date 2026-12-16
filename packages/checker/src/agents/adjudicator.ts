@@ -22,15 +22,19 @@ import {
   IN_SCOPE_TIERS,
   OUT_OF_SCOPE_TIERS,
   type OutOfScopeSignal,
+  type PrecedentRef,
   type TierId,
   type Verdict,
 } from "../api.js";
 import { type Policy, getRule, getTier, tierRank } from "../policy/policy.js";
+import type { Precedent } from "./precedent-retriever.js";
 
 export interface AdjudicationInput {
   policy: Policy;
   findings: Finding[];
   outOfScopeSignals: OutOfScopeSignal[];
+  /** Past decisions with similar facts (search_precedents), most similar first. */
+  precedents?: Precedent[];
 }
 
 function ruleRef(policy: Policy, id: string): string {
@@ -48,7 +52,42 @@ function byRule(a: Finding, b: Finding): number {
   );
 }
 
-export function adjudicate({ policy, findings, outOfScopeSignals }: AdjudicationInput): Verdict {
+/**
+ * The verdict, with the past decisions it was given. The rule outcome comes
+ * from this case's findings (steps 1–7 below); the precedents are listed on the
+ * verdict, and a similar case that a reviewer or the team decided differently
+ * is pointed out in the rationale so the reviewer sees it.
+ */
+export function adjudicate(input: AdjudicationInput): Verdict {
+  return withPrecedents(decideFromFindings(input), input.precedents ?? []);
+}
+
+function withPrecedents(verdict: Verdict, precedents: Precedent[]): Verdict {
+  if (!precedents.length) return { ...verdict, precedents: [] };
+  const refs: PrecedentRef[] = precedents.map((p) => ({
+    caseId: p.caseId,
+    verdict: p.verdict,
+    rules: p.rules,
+    similarity: p.similarity,
+    ...(p.decidedBy ? { decidedBy: p.decidedBy } : {}),
+  }));
+  const same = (p: Precedent) =>
+    (p.outcome ?? p.verdict.split(" ")[0]) === verdict.verdict &&
+    [...p.rules].sort().join(",") === [...verdict.citedRules].sort().join(",");
+  const differing = precedents.filter((p) => p.decidedBy !== "checker" && !same(p));
+  const consulted = `Similar past decisions consulted: ${precedents
+    .map(
+      (p) =>
+        `${p.caseId} (${p.verdict}${p.rules.length ? ` ${p.rules.join(", ")}` : ""}; similarity ${p.similarity})`,
+    )
+    .join("; ")}.`;
+  const differ = differing.length
+    ? ` A human decided ${differing.length === 1 ? "a similar case" : "similar cases"} differently: ${differing.map((p) => p.note).join(" | ")}. Weigh ${differing.length === 1 ? "it" : "them"} before approving.`
+    : "";
+  return { ...verdict, precedents: refs, rationale: `${verdict.rationale} ${consulted}${differ}` };
+}
+
+function decideFromFindings({ policy, findings, outOfScopeSignals }: AdjudicationInput): Verdict {
   const inScope = findings.filter((f) => (IN_SCOPE_TIERS as readonly TierId[]).includes(f.tier));
   const violated = inScope.filter((f) => f.status === "violated").sort(byRule);
   const unverified = inScope.filter((f) => f.status === "unverified").sort(byRule);

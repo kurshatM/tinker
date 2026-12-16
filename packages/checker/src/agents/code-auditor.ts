@@ -55,7 +55,9 @@ function registerScanEvidence(ctx: EvalContext): Map<ScanHit, string> {
         summary:
           ctx.scan.js.present && !ctx.scan.js.parsed
             ? `static_scan could not parse the JS (${ctx.scan.js.parseError}); T4 facts are unknown`
-            : "static_scan: no network calls off the page's origin, no cookie/storage/sensitive reads, no dynamic or remote code, no link or form rewrites",
+            : ctx.scan.css.present && ctx.scan.css.parseError
+              ? `static_scan could not parse the CSS (${ctx.scan.css.parseError}); its T4 facts are unknown and rest on the model's reading`
+              : "static_scan: no network calls off the page's origin, no cookie/storage/sensitive reads, no dynamic or remote code, no link or form rewrites",
       }),
     );
   }
@@ -340,6 +342,21 @@ export async function runCodeAuditor(
         status: "unverified",
         agent: "code_auditor",
         reason: `${reasonPrefix}; the JS could not be parsed, so the static scan cannot establish ${rule}.`,
+        evidenceIds: [],
+        basis: "deterministic",
+      });
+    } else if (
+      ctx.scan.css.present &&
+      ctx.scan.css.parseError &&
+      (rule === "R4.1" || rule === "R4.3")
+    ) {
+      // CSS can send data (url() requests) or load remote code (@import).
+      findings.push({
+        rule,
+        tier: "T4",
+        status: "unverified",
+        agent: "code_auditor",
+        reason: `${reasonPrefix}; the CSS could not be parsed, so the static scan cannot rule out a url() or @import to another origin.`,
         evidenceIds: [],
         basis: "deterministic",
       });
