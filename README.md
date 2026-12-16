@@ -39,7 +39,7 @@ precedent for later similar cases.
 ```bash
 nvm use
 pnpm install
-cp .env.example apps/server/.env      # then set CHECKER_API_TOKEN and ANTHROPIC_API_KEY
+cp .env.example apps/server/.env      # then set CHECKER_API_TOKEN, ANTHROPIC_API_KEY and GEMINI_API_KEY
 echo "CHECKER_API_TOKEN=$(openssl rand -hex 32)" >> apps/server/.env   # or paste one in
 cd apps/server && docker compose up -d && cd ../..                    # Postgres on localhost:5432
 pnpm --filter @tinker/server db:migrate                               # applies 0000–0002
@@ -58,13 +58,15 @@ Every variable is listed, with no real values, in [`.env.example`](.env.example)
 | `DATABASE_URL` | yes | Postgres connection string (local Docker default, or Neon) |
 | `CHECKER_API_TOKEN` | yes | Shared access token for every `/v1` route, ≥ 32 characters. Unset → `/v1` answers 503 |
 | `ANTHROPIC_API_KEY` | for real verdicts | Model calls. Without it, model-judged rules stay unverified (fail closed) |
+| `GEMINI_API_KEY` | for precedent search | Embeddings for searching past decisions by meaning (pgvector). Without it, decisions are still saved but each case is decided without precedents. Required for the evaluation's checker runs |
+| `GEMINI_EMBEDDING_MODEL`, `PRECEDENT_MIN_SIMILARITY` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions) and the similarity threshold (default 0.6) |
 | `CHECKER_MODEL` | no | Model id, default `claude-opus-5-5` |
 | `CHECKER_MAX_CONCURRENT_RUNS` | no | Background evaluations at once, default 2 |
 | `CORS_ORIGINS` | no | Extra allowed browser origins, comma-separated |
 | `PORT`, `HOST` | no | Server bind, default `3000` / `0.0.0.0` |
 | `RUN_MIGRATIONS` | no | `true` applies migrations at startup (the Docker image sets it) |
 | `FP2_DIR`, `MIGRATIONS_DIR`, `REVIEW_WEB_DIR` | no | Folder overrides (set by the Docker image) |
-| `TEST_DATABASE_URL` | tests only | Throwaway Postgres for the database store test |
+| `TEST_DATABASE_URL` | tests only | Throwaway Postgres (with pgvector) for the database store tests |
 
 ## Run the app
 
@@ -91,7 +93,7 @@ when the server stopped is marked failed; run it again.
 
 ```bash
 docker build -f apps/server/Dockerfile -t tinker-checker-server .
-docker run -p 3000:3000 -e DATABASE_URL=… -e CHECKER_API_TOKEN=… -e ANTHROPIC_API_KEY=… tinker-checker-server
+docker run -p 3000:3000 -e DATABASE_URL=… -e CHECKER_API_TOKEN=… -e ANTHROPIC_API_KEY=… -e GEMINI_API_KEY=… tinker-checker-server
 ```
 
 The image bundles the server, the policy, the corpus, the migrations (applied on boot) and the reviewer
@@ -118,7 +120,7 @@ The evaluation scripts are in `packages/checker/scripts/eval/`.
 
 ### Running the evaluation
 
-Run these commands from the repository root. An Anthropic API key must be configured in `apps/server/.env` for live runs.
+Run these commands from the repository root. An Anthropic API key must be configured in `apps/server/.env` for live runs, and a Gemini API key (`GEMINI_API_KEY`) for the checker's precedent search.
 
 **1. Preview the evaluation (no API calls):**
 

@@ -37,8 +37,9 @@ frozen**, so the seeded results come from the final system. Work through these s
    - [ ] If the real write tool replaced the stub, the test server needs a fake executor, so it never calls Part 2's live tool.
 4. **Clean the deployed database** (a dashboard change: Kurshat does it).
    - [ ] Before seeding, remove the stale FP3 rows found on 2026-12-12 (see "Deployed queue check" below). Otherwise the script reuses case-001's FP3 result instead of running it on the final system. Neon → SQL Editor:
-     `truncate action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
-     plus any tables Part 2 adds for decisions or precedents. Keep any starting precedents Part 2 seeds on purpose, after checking with Weijia.
+     `truncate tinker_sim_actions, precedents, action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
+     (Part 2's two tables reference `case_evaluations`, so Postgres refuses the truncate without them.) Then restart the
+     service (Manual Deploy → Restart): on boot it re-inserts the 17 starting precedents, so they survive the cleanup.
 5. **Free check of the deployed app.**
    - [ ] `node scripts/seed-deployed.mjs --dry-run`. It uses the token from `CHECKER_DEPLOY_TOKEN` in `apps/server/.env` and only sends GET requests.
    - [ ] Expect `not_run` for every case, and "would run" for all 12 seed rows.
