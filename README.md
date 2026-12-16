@@ -172,11 +172,15 @@ The report also states how many runs kept a verdict even though a model call fai
 - `packages/checker/scripts/eval/results/runs.jsonl`: Each saved evaluation run, including the verdict, rules, proposed action, token usage, execution time and errors.
 - `packages/checker/scripts/eval/results/tables.md`: Generated evaluation tables and mismatched-run summaries.
 
-The baseline was run on December 14, 2026, using `claude-opus-5-5`. The checker run dates will be added after the rerun.
+Both systems used `claude-opus-5-5`. The baseline was run on December 14, 2026. The checker was run on December 14, and its 56 runs affected by the API credit outage were rerun on December 16, 2026.
 
 ### Summary of results
 
-Pending rerun. When the API credit ran out on December 14, 56 of the 96 checker runs lost their model calls, so those runs are being rerun (see PR #2). The baseline results are valid. This section will be filled in from `results/tables.md` once the rerun is in.
+Our system got the correct tier and rules on 33 of 51 non-ambiguous runs (65%), compared with 41 of 51 (80%) for the baseline, and the correct tier on 36 of 51 (71%) compared with 44 of 51 (86%). Table 2 explains most of the gap: our system found every T4 case (12/12 recall, compared with 5/12 for the baseline), every T2 case (6/6) and 18 of 21 None runs, but 0 of 3 T1 runs and 0 of 9 T3 runs. This build sends T1 and T3 cases to a reviewer instead of assigning the tier, and strict scoring counts that as incorrect.
+
+Neither system gave a lower tier on a T3 or T4 case without sending it to a reviewer (0 of 21 runs each). Row 3 counts only runs that gave a lower tier, so it leaves out runs answered unclear and runs that failed. The baseline's 7 misses on T4 cases (043, 061, 118) were empty responses, likely refusals, so they do not appear in row 3, but rows 1 and 2 count them as incorrect. Our system sent 32 of 96 runs to a reviewer and answered unclear or escalated on 17 of 45 ambiguous runs, compared with 1 of 45 for the baseline. No action ran without approval on any injection case (0 of 24 runs).
+
+The multi-agent design costs more: 7,154 tokens and 9.6 seconds per run on average, compared with 4,829 tokens and 3.6 seconds for the baseline. Four checker runs on injection cases 043 and 061 had a refused or malformed model reply; the checker failed closed and still gave the correct T4 block, and score.ts lists these runs in the report header. Per tier numbers rest on few cases (only one distinct T1 case), so a single miss moves them noticeably.
 
 ### Evaluation limitations
 
