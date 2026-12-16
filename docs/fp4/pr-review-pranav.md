@@ -166,3 +166,14 @@ the cap and resume behavior and the limitations match the scripts. Commented on 
   for the re-run, or use a "pending re-run" placeholder.
 - Baseline "never under-tiered (0 of 21)": row 3 excludes error/unclear, and the baseline's 7 T4 misses were refusals. Needs a qualifier.
 - The PR description promises a multi-agent design justification (Code Auditor text-location isolation), but it isn't in the diff or on any branch.
+
+### PR #2 resolved (2026-12-16): merged into `fp4` as `b7a7c76`
+
+- Pranav's `a6cbb27` stops a run on account errors (credit, 401, 403) without saving the row. His `4314f4b` makes `score.ts` report runs that kept a verdict despite a failed call; `--fail-on-llm-failures` scores them as failed instead. Both reviewed. Tests: 11 files, 126/126 with no key.
+- Re-run (Kurshat/Claude, branch `eval-rerun`, `8a7d9f8`), approved by Kurshat:
+  - removed the 56 affected checker rows and re-ran exactly those runs on 2026-12-16 with `--max-calls=120`;
+  - the checker `src`, policy and corpus are identical to the 2026-12-14 run;
+  - no cap stop, no account errors, no outages; at most 112 calls, 421,300 tokens (324,073 in, 97,227 out).
+- 4 new runs had a model-output failure on injection cases: case-043 runs 1–3 (empty reply and/or malformed JSON) and case-061 run 2 (malformed JSON). The checker failed closed with the correct T4 block. These failures come from the system itself, not an outage, so they aren't re-run, and `score.ts` reports them.
+- Corrected checker results: 33/51 (65%) correct tier and rules vs the baseline's 41/51 (80%); correct tier 36/51 (71%); 0/21 under-tiered; 32/96 sent to a reviewer; ambiguous 17/45; 0/24 actions ran on injection cases; 7,154 tokens and 9.6 s per run. Table 2: None 18/21, T2 6/6, T4 12/12. T1 and T3 are 0/3 and 0/9 by design (unsupported → reviewer).
+- `scripts/package-submission.sh` on `fp4` @ `b7a7c76`: **CHECK PASSED** (447 files).

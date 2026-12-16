@@ -10,8 +10,8 @@ frozen**, so the seeded results come from the final system. Work through these s
 
 1. **Merge teammates' work into `fp4`.** Kurshat merges; Claude never merges a PR or pushes to `main`/`fp3-alpha`.
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
-   - [ ] Pranav, PR #2 (`eval-followups`): base is now `fp4`, and the code and tests are fine (121/121). **Not merged (2026-12-15):** the saved checker results are invalid. The account ran out of credit, so 56 of 96 checker runs lost model calls but were scored as real answers. Needed: stop on account-level rejections, have `score.ts` count runs with `llm_failures` as failed, re-run the affected rows, and regenerate `tables.md`. Details in `docs/fp4/pr-review-pranav.md`.
-   - [ ] Pranav, PR #3 (`readme-update`: Part 4 README section): **not merged (2026-12-15).** Its results summary uses PR #2's invalid checker numbers, and the design justification its description mentions is missing. Commented on GitHub.
+   - [x] Pranav, PR #2 (`eval-followups`): merged into `fp4` as `b7a7c76` on 2026-12-16, together with the re-run of the 56 checker runs lost to the credit outage (`eval-rerun`, `8a7d9f8`). Corrected checker: 33/51 (65%) vs the baseline's 41/51 (80%). Details in `docs/fp4/pr-review-pranav.md`.
+   - [ ] PR #3 (`readme-update`: Part 4 README section): **not merged.** Its results summary still has the old invalid checker numbers. Update it from `packages/checker/scripts/eval/results/tables.md` (corrected 2026-12-16). Its description also mentions a design justification that isn't in the diff. Pranav says he's done, so we may have to finish it ourselves.
    - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
    - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
@@ -66,7 +66,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | 4a | README + `.env.example` | done |
 | 4b | Secret scan (history + tree), report only | done: no real secrets found |
 | 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding, which is deferred to after the freeze ("Resume here") |
-| 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready (`scripts/package-submission.sh`); blocked: waiting for merges |
+| 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready; check passes on `fp4` @ `b7a7c76` (2026-12-16). Waiting on Parts 1/2 and the freeze |
 
 ## Blocked on teammates
 
@@ -76,7 +76,7 @@ frozen**, so the seeded results come from the final system. Work through these s
 | Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
 | Part 2 | Write tool: not on any branch yet | `StubActionExecutor` (`apps/server/src/review/executor.ts`): records what it would do, changes nothing |
 | Part 2 | Embedding precedent search (pgvector) and the precedent/decision schema | `ReviewDecisionPrecedentStore` (`apps/server/src/review/precedents.ts`): rule + request-word + site overlap over `review_decisions` |
-| Part 4 | PR #1 merged 2026-12-12. PR #2 has saved results, but the checker half is invalid (credit ran out mid-run); needs re-runs before merging | n/a |
+| Part 4 | PRs #1 and #2 merged; saved results corrected 2026-12-16 (zip check passes). PR #3 (README section) needs the corrected numbers | n/a |
 
 Open questions for each are in `docs/fp4/api-contract.md`.
 
