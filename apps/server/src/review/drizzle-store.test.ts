@@ -88,7 +88,7 @@ describe.skipIf(!url)("DrizzleReviewStore (Postgres)", () => {
     const a = await store.caseActivityFor("case-014");
     expect(a.latestEvaluation?.id).toBe(newer.id);
     expect(a.latestEvaluation?.id).not.toBe(older.id);
-    expect(a.latestEvaluation?.actionType).toBe("escalate_to_reviewer");
+    expect(a.latestEvaluation?.actionType).toBe(newer.proposedAction.type);
     expect(a.latestJob).toMatchObject({ id: job.id, status: "succeeded", evaluationId: newer.id });
     const all = await store.caseActivity();
     expect(all.map((x) => x.caseId).sort()).toEqual(["case-014", "case-075", "case-112"]);
