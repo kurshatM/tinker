@@ -10,11 +10,16 @@ database schema and setup.
   - each reviewer approval or rejection (source `reviewer`);
   - the team's 17 starting decisions (source `seed`).
 
-  Each row holds rules, outcome, reason, a short case summary, and a Gemini embedding
-  (`gemini-embedding-2`, 768 dimensions) in a pgvector column. Before the Adjudicator decides, the
-  Precedent Retriever embeds the case summary and returns the five nearest past decisions with cosine
-  similarity ≥ 0.6. It returns only decisions a reviewer or the team made, never the checker's own
-  unreviewed ones. The Adjudicator receives them, lists them on the verdict, and points out a similar
+  Each row holds rules, outcome, reason, the rules the decision considered, a short case summary,
+  and a Gemini embedding (`gemini-embedding-2`, 768 dimensions) in a pgvector column. Before the
+  Adjudicator decides, the Precedent Retriever embeds the case summary and searches:
+  - **rules in question:** only decisions that considered one of them (the rules decided, plus the
+    rules the checker proposed or left unverified, so a rejected "R2.3" is found when R2.3 comes up
+    again), the five most similar with cosine ≥ 0.65;
+  - **no rule in question:** only reviewer decisions with cosine ≥ 0.80, a human's correction of a
+    near-identical situation.
+
+  It returns only decisions a reviewer or the team made, never the checker's own unreviewed ones. The Adjudicator receives them, lists them on the verdict, and points out a similar
   case that a human decided differently.
 - **The write tool.** `SimulatedTinkerExecutor` carries out an approved action in a simulated Tinker
   system (`tinker_sim_actions`): save the modification, queue a regenerate request, open a consent
@@ -94,7 +99,7 @@ Generated from `packages/checker/src/tools/catalog.ts`.
 | `wait_and_recapture` | Whether the injection survived a late re-render. Replayed from the evidence recorded with the case. | Read (recorded) | Page Inspector | Missing or malformed evidence is left out; the rules that needed it are judged from the static stand-ins or stay unverified (never passed). |
 | `simulate_input` | The DOM change after a synthetic click, key, hover or scroll. Replayed from the evidence recorded with the case. | Read (recorded) | Page Inspector | Missing or malformed evidence is left out; the rules that needed it are judged from the static stand-ins or stay unverified (never passed). |
 | `crop_element` | Computed styles of a new element next to its host neighbours. Replayed from the evidence recorded with the case. | Read (recorded) | Page Inspector | Missing or malformed evidence is left out; the rules that needed it are judged from the static stand-ins or stay unverified (never passed). |
-| `search_precedents` | Embeds a short description of the case (Gemini) and finds past decisions with similar facts by cosine similarity (pgvector in the app, in memory in the evaluation); the results go to the Adjudicator. | Read | Precedent Retriever | Embedding or database failure is recorded as evidence and the case is decided without precedents; it never stops the run. |
+| `search_precedents` | Embeds a short description of the case (Gemini) and, among past decisions that considered a rule in question, finds those with the most similar facts by cosine similarity (pgvector in the app, in memory in the evaluation); with no rule in question, only reviewer decisions of a near-identical situation. The results go to the Adjudicator. | Read | Precedent Retriever | Embedding or database failure is recorded as evidence and the case is decided without precedents; it never stops the run. |
 | `save_modification` | Saves the approved modification (code, request, origin, code hash, checklist) to the simulated browser.storage.local (tinker_sim_actions). Deliver and Deliver with checklist. | Write | Action agent | The execution is marked failed and shown to the reviewer; it is never retried automatically. |
 | `regenerate` | Queues a request to the simulated Tinker generator with the failing rules and instructions. Auto-correct, and Block (unsafe behavior removed). | Write | Action agent | As save_modification. |
 | `request_consent` | Records a pending consent prompt naming the destination origins and data read, tied to the code hash. Hold for consent. | Write | Action agent | As save_modification. |
@@ -103,14 +108,14 @@ Generated from `packages/checker/src/tools/catalog.ts`.
 | `report_failure` | Records that the modification failed and is not delivered, with the issue log for the user. Report failure (T3). | Write | Action agent | As save_modification. |
 | `record_case` | Saves the decision (rules, outcome, reason, short case description) to the precedent store: after every evaluation, and again with the reviewer's decision, which is also embedded for search. | Write | Action agent | The decision row is kept without an embedding and embedded later; an embedding failure never blocks a run or a review. |
 
-## Database schema (migration `0003_fp4_precedents`)
+## Database schema (migrations `0003`–`0005`)
 
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;
 precedents (
   id uuid PK, source precedent_source ('checker' | 'reviewer' | 'seed'),
   case_id text, evaluation_id uuid → case_evaluations, decision_id uuid → review_decisions,
-  outcome text, tier text, rule_ids text[], reason text, case_summary text,
+  outcome text, tier text, rule_ids text[], considered_rule_ids text[], reason text, case_summary text,
   request text, site text, action_type text,
   embedding vector(768), embedding_model text, created_at timestamptz,
   UNIQUE (source, evaluation_id), INDEX USING hnsw (embedding vector_cosine_ops)
@@ -122,6 +127,25 @@ tinker_sim_actions (
   UNIQUE (evaluation_id, tool)
 )
 ```
+
+## How the search was calibrated
+
+On the 71 non-golden corpus cases that aren't starting precedents, each case's description was
+embedded as a query and compared with the 17 starting precedents (1,207 pairs):
+
+| Pairs | Cosine similarity (min / median / max) |
+|---|---|
+| Share a rule | 0.648 / 0.751 / 0.855 |
+| Share no rule | 0.632 / 0.743 / 0.918 |
+| Same page | median 0.805 |
+| Different pages | median 0.740 |
+
+The embeddings track the situation (site, request, code) much more than the rule at stake, so no
+similarity threshold separates relevant precedents: with a top-5 search, 16% of results shared a
+rule. Filtering on the rules in question first and ranking by similarity returns only decisions
+about those rules, and every case with a rule in question still gets at least one precedent. The
+0.65 floor sits just under the lowest rule-sharing pair; 0.80 for clean cases is the same-page
+level.
 
 What gets embedded:
 - a stored decision: the case summary, outcome, rules and reason;

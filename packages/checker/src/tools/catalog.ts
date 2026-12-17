@@ -111,7 +111,7 @@ export const TOOLS: readonly ToolSpec[] = [
     kind: "computed",
     agent: "precedent_retriever",
     description:
-      "Embeds a short description of the case (Gemini) and finds past decisions with similar facts by cosine similarity (pgvector in the app, in memory in the evaluation); the results go to the Adjudicator.",
+      "Embeds a short description of the case (Gemini) and, among past decisions that considered a rule in question, finds those with the most similar facts by cosine similarity (pgvector in the app, in memory in the evaluation); with no rule in question, only reviewer decisions of a near-identical situation. The results go to the Adjudicator.",
     onFailure:
       "Embedding or database failure is recorded as evidence and the case is decided without precedents; it never stops the run.",
     implementation:

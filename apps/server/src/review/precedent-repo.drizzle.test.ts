@@ -67,6 +67,7 @@ describe.skipIf(!url)("Precedents and write tools on Postgres + pgvector", () =>
       outcome: "violation" as const,
       tier: "T4" as const,
       ruleIds: ["R4.3"],
+      consideredRuleIds: ["R4.3"],
       reason: "r",
       caseSummary: "s",
       request: "q",
@@ -90,6 +91,7 @@ describe.skipIf(!url)("Precedents and write tools on Postgres + pgvector", () =>
     await repo.setEmbedding(c!.id, unit(0), "m");
     const found = await repo.nearest(unit(0), {
       model: "m",
+      rules: null,
       topK: 5,
       minSimilarity: 0.5,
       sources: ["reviewer", "seed"],
@@ -98,9 +100,24 @@ describe.skipIf(!url)("Precedents and write tools on Postgres + pgvector", () =>
       ["reviewer", 1],
       ["seed", 0.71],
     ]);
+    // The rule filter: only decisions that considered a rule in question.
+    const byRule = (rules: string[]) =>
+      repo.nearest(unit(0), {
+        model: "m",
+        rules,
+        topK: 5,
+        minSimilarity: 0,
+        sources: ["reviewer", "seed"],
+      });
+    expect(await byRule(["R4.1"])).toEqual([]);
+    expect((await byRule(["R2.1", "R4.3"])).map((f) => f.record.source)).toEqual([
+      "reviewer",
+      "seed",
+    ]);
     expect(
       await repo.nearest(unit(0), {
         model: "other",
+        rules: null,
         topK: 5,
         minSimilarity: 0,
         sources: ["reviewer"],
@@ -109,6 +126,7 @@ describe.skipIf(!url)("Precedents and write tools on Postgres + pgvector", () =>
     expect(
       await repo.nearest(unit(1), {
         model: "m",
+        rules: null,
         topK: 5,
         minSimilarity: 0.9,
         sources: ["reviewer"],

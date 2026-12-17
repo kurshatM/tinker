@@ -64,6 +64,11 @@ export {
   toPrecedent,
   PRECEDENT_TOP_K,
   PRECEDENT_MIN_SIMILARITY,
+  PRECEDENT_CLEAN_MIN_SIMILARITY,
+  precedentFilter,
+  considersAny,
+  type PrecedentFilter,
+  type PrecedentFilterOptions,
   type CaseFacts,
   type PrecedentDocument,
 } from "./precedents/precedents.js";

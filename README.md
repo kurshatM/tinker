@@ -106,7 +106,7 @@ Every variable is listed, with no real values, in [`.env.example`](.env.example)
 | `CHECKER_API_TOKEN` | yes | Shared access token for every `/v1` route, ≥ 32 characters. Unset → `/v1` answers 503 |
 | `ANTHROPIC_API_KEY` | for real verdicts | Model calls. Without it, model-judged rules stay unverified (fail closed) |
 | `GEMINI_API_KEY` | for precedent search | Embeddings for searching past decisions by meaning (pgvector). Without it, decisions are still saved but each case is decided without precedents. Required for the evaluation's checker runs |
-| `GEMINI_EMBEDDING_MODEL`, `PRECEDENT_MIN_SIMILARITY` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions) and the similarity threshold (default 0.6) |
+| `GEMINI_EMBEDDING_MODEL`, `PRECEDENT_MIN_SIMILARITY` | no | Embedding model (default `gemini-embedding-2`, 768 dimensions) and the similarity floor for past decisions that share a rule in question (default 0.65) |
 | `CHECKER_MODEL` | no | Model id, default `claude-opus-5-5` |
 | `CHECKER_MAX_CONCURRENT_RUNS` | no | Background evaluations at once, default 2 |
 | `CORS_ORIGINS` | no | Extra allowed browser origins, comma-separated |

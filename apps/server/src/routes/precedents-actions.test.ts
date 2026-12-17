@@ -26,6 +26,7 @@ function wiring(
     store,
     embedder: new HashingEmbedder(768),
     minSimilarity: 0.3,
+    cleanMinSimilarity: 0.3,
     log: quiet,
   });
   return {

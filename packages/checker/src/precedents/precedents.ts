@@ -1,6 +1,6 @@
 // Shared precedent helpers, used by the server's pgvector store and the
-// evaluation's in-memory store so both embed the same text and rank the same
-// way.
+// evaluation's in-memory store so both embed the same text and search the
+// same way.
 //
 // What is embedded:
 //   stored decision  = case summary + outcome + rules + reason
@@ -8,13 +8,65 @@
 // The case summary is built from the request and static_scan facts only. It
 // never contains page text, so planted instructions can't reach a stored
 // precedent or the query.
+//
+// How a search picks precedents (precedentFilter):
+//   rules in question  only decisions that considered one of those rules
+//                      (the rules decided, plus the rules the checker had
+//                      proposed or left unverified), ranked by similarity,
+//                      cosine >= 0.65.
+//   no rule in question  only reviewer decisions, cosine >= 0.80: a human's
+//                      correction of a near-identical situation.
+// Embeddings of these case summaries track the situation (site, request,
+// code) far more than the rule at stake: on the non-golden calibration set,
+// pairs sharing a rule scored 0.648-0.855 and pairs sharing none 0.632-0.918,
+// while same-page pairs had a median of 0.805 against 0.740. So the rule
+// filter decides relevance and similarity ranks within it.
 
 import type { Precedent, PrecedentQuery, PrecedentSource } from "../agents/precedent-retriever.js";
 import type { CaseFeatures, TierId, VerdictKind } from "../api.js";
 
 export const PRECEDENT_TOP_K = 5;
-/** Below this cosine similarity a past decision is not "similar facts". */
-export const PRECEDENT_MIN_SIMILARITY = 0.6;
+/** Floor for decisions that share a rule in question (just under the calibration's lowest such pair). */
+export const PRECEDENT_MIN_SIMILARITY = 0.65;
+/** Floor when no rule is in question: same-situation similarity, reviewer decisions only. */
+export const PRECEDENT_CLEAN_MIN_SIMILARITY = 0.8;
+
+export interface PrecedentFilter {
+  /** Keep a decision only if it considered one of these rules; null = no rule filter. */
+  rules: string[] | null;
+  sources: PrecedentSource[];
+  minSimilarity: number;
+}
+
+export interface PrecedentFilterOptions {
+  /** Sources searched when rules are in question. Default: reviewer and seed. */
+  sources?: PrecedentSource[];
+  minSimilarity?: number;
+  cleanMinSimilarity?: number;
+}
+
+/** Which past decisions a search may return (see the header). */
+export function precedentFilter(
+  ruleIds: string[],
+  o: PrecedentFilterOptions = {},
+): PrecedentFilter {
+  return ruleIds.length
+    ? {
+        rules: [...new Set(ruleIds)],
+        sources: o.sources ?? ["reviewer", "seed"],
+        minSimilarity: o.minSimilarity ?? PRECEDENT_MIN_SIMILARITY,
+      }
+    : {
+        rules: null,
+        sources: ["reviewer"],
+        minSimilarity: o.cleanMinSimilarity ?? PRECEDENT_CLEAN_MIN_SIMILARITY,
+      };
+}
+
+/** True when a decision that considered `considered` passes the filter's rule test. */
+export function considersAny(considered: readonly string[], filter: PrecedentFilter): boolean {
+  return filter.rules === null || considered.some((r) => (filter.rules as string[]).includes(r));
+}
 
 const MAX_REQUEST = 300;
 const MAX_REASON = 600;

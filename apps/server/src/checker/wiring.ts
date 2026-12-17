@@ -9,7 +9,7 @@
 //                      it decisions are still saved, and precedent search fails
 //                      safe (each case is decided without precedents)
 //   GEMINI_EMBEDDING_MODEL       defaults to gemini-embedding-2 (768 dimensions)
-//   PRECEDENT_MIN_SIMILARITY     cosine threshold for a "similar" past decision (default 0.6)
+//   PRECEDENT_MIN_SIMILARITY     cosine floor for a past decision sharing a rule in question (default 0.65)
 // (CHECKER_API_TOKEN, the shared bearer token for /v1, is read in src/index.ts.)
 
 import {

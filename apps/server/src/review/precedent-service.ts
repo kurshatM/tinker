@@ -2,11 +2,15 @@
 // and record_case (write, Action stage) over the `precedents` table.
 //
 //   search            embeds the case description (Gemini) and returns the
-//                     nearest past decisions by cosine similarity (pgvector).
-//                     Only decisions a human stands behind are returned:
-//                     reviewer decisions and the team's starting set. The
-//                     checker's own unreviewed verdicts are saved but never
-//                     retrieved, so it can't reinforce its own mistakes.
+//                     nearest past decisions by cosine similarity (pgvector)
+//                     among those that considered a rule in question; with no
+//                     rule in question, only reviewer decisions of a
+//                     near-identical situation (precedentFilter in
+//                     @tinker/checker). Only decisions a human stands behind
+//                     are returned: reviewer decisions and the team's
+//                     starting set. The checker's own unreviewed verdicts are
+//                     saved but never retrieved, so it can't reinforce its
+//                     own mistakes.
 //   recordEvaluation  after every run: the checker's decision (rules,
 //                     outcome, reason, case description).
 //   recordDecision    after every reviewer decision: the reviewer's outcome,
@@ -32,6 +36,7 @@ import {
   type EvaluationRecord,
   type IEmbedder,
   type IPrecedentStore,
+  PRECEDENT_CLEAN_MIN_SIMILARITY,
   PRECEDENT_MIN_SIMILARITY,
   PRECEDENT_TOP_K,
   type Precedent,
@@ -40,6 +45,7 @@ import {
   type StartingPrecedent,
   describeCase,
   documentText,
+  precedentFilter,
   queryText,
   toPrecedent,
 } from "@tinker/checker";
@@ -59,7 +65,9 @@ export interface PrecedentServiceOptions {
   seeds?: readonly StartingPrecedent[];
   topK?: number;
   minSimilarity?: number;
-  /** Which past decisions search returns. Default: reviewer and seed. */
+  /** Floor when no rule is in question (reviewer decisions only). */
+  cleanMinSimilarity?: number;
+  /** Which past decisions search returns when rules are in question. Default: reviewer and seed. */
   sources?: PrecedentSource[];
   log?: Pick<Console, "warn" | "error">;
 }
@@ -67,6 +75,10 @@ export interface PrecedentServiceOptions {
 function clip(text: string, max: number): string {
   const t = text.replace(/\s+/g, " ").trim();
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
+}
+
+function union(...lists: string[][]): string[] {
+  return [...new Set(lists.flat())].sort();
 }
 
 /** Highest tier among rule ids ("R4.1" → T4). */
@@ -96,6 +108,7 @@ export class PrecedentService implements IPrecedentStore {
   private readonly seeds: readonly StartingPrecedent[];
   private readonly topK: number;
   private readonly minSimilarity: number;
+  private readonly cleanMinSimilarity: number;
   private readonly sources: PrecedentSource[];
   private readonly log: Pick<Console, "warn" | "error">;
   private initPromise: Promise<void> | null = null;
@@ -110,6 +123,7 @@ export class PrecedentService implements IPrecedentStore {
     this.seeds = o.seeds ?? [];
     this.topK = o.topK ?? PRECEDENT_TOP_K;
     this.minSimilarity = o.minSimilarity ?? PRECEDENT_MIN_SIMILARITY;
+    this.cleanMinSimilarity = o.cleanMinSimilarity ?? PRECEDENT_CLEAN_MIN_SIMILARITY;
     this.sources = o.sources ?? ["reviewer", "seed"];
     this.log = o.log ?? console;
     if (this.embedder && this.embedder.dimensions !== EMBEDDING_DIMENSIONS) {
@@ -145,11 +159,15 @@ export class PrecedentService implements IPrecedentStore {
     const [query] = await this.embedder.embed([queryText(q)], "query");
     // Gemini answered, so rows it missed earlier can be embedded now.
     this.scheduleBackfill();
+    const filter = precedentFilter(q.ruleIds, {
+      sources: this.sources,
+      minSimilarity: this.minSimilarity,
+      cleanMinSimilarity: this.cleanMinSimilarity,
+    });
     const found = await this.repo.nearest(query as number[], {
       model: this.embedder.model,
       topK: this.topK,
-      minSimilarity: this.minSimilarity,
-      sources: this.sources,
+      ...filter,
     });
     return found.map(({ record, similarity }) =>
       toPrecedent(
@@ -180,6 +198,7 @@ export class PrecedentService implements IPrecedentStore {
       outcome: ev.verdict,
       tier: ev.tier,
       ruleIds: ev.citedRuleIds,
+      consideredRuleIds: union(ev.citedRuleIds, ev.verdictDetail.unverifiedRules ?? []),
       reason: clip(`${ev.verdictDetail.label}. ${ev.rationale}`, MAX_REASON),
       caseSummary: evaluationSummary(ev),
       request: ev.caseInput.request,
@@ -211,6 +230,11 @@ export class PrecedentService implements IPrecedentStore {
       outcome,
       tier: outcome === "violation" ? (override ? tierOfRules(d.ruleIds) : d.proposedTier) : null,
       ruleIds: d.ruleIds,
+      consideredRuleIds: union(
+        d.ruleIds,
+        d.proposedRuleIds,
+        ev?.verdictDetail.unverifiedRules ?? [],
+      ),
       reason: clip(reason, MAX_REASON),
       caseSummary: ev
         ? evaluationSummary(ev)
@@ -272,6 +296,7 @@ export class PrecedentService implements IPrecedentStore {
         outcome: s.outcome,
         tier: s.tier,
         ruleIds: s.rules,
+        consideredRuleIds: [...s.rules],
         reason: s.reason,
         caseSummary: s.caseSummary,
         request: s.request,

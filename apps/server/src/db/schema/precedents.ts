@@ -2,8 +2,8 @@
 //   precedents          every decision: one row per evaluation (source
 //                       "checker"), one per reviewer decision ("reviewer"),
 //                       plus the team's starting set ("seed"). Rules, outcome,
-//                       reason, a short case description, and its embedding
-//                       (pgvector) for search by meaning.
+//                       reason, the rules it considered (the search filter), a
+//                       short case description, and its embedding (pgvector).
 //   tinker_sim_actions  the simulated Tinker system the write tools change:
 //                       saved modifications (browser.storage.local), generator
 //                       requests, consent prompts, blocks, failure reports,
@@ -41,6 +41,8 @@ export const precedents = pgTable(
     outcome: text("outcome").$type<VerdictKind>().notNull(),
     tier: text("tier").$type<TierId>(),
     ruleIds: text("rule_ids").array().notNull().default(sql`'{}'::text[]`),
+    /** Rules the decision considered: decided, proposed by the checker, or left unverified. Search filters on these. */
+    consideredRuleIds: text("considered_rule_ids").array().notNull().default(sql`'{}'::text[]`),
     reason: text("reason").notNull(),
     caseSummary: text("case_summary").notNull(),
     request: text("request").notNull(),

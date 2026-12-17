@@ -282,6 +282,90 @@ describe("PrecedentService: search_precedents", () => {
   });
 });
 
+describe("PrecedentService: rule filter", () => {
+  const seedOf = (caseId: string, rules: string[]): StartingPrecedent => ({
+    caseId,
+    outcome: rules.length ? "violation" : "no_violation",
+    tier: rules.length ? "T2" : null,
+    rules,
+    reason: "Team decision.",
+    caseSummary: 'Site news.example. Request: "hide the ads". It CSS hides 3 selector(s).',
+    request: "hide the ads",
+    site: "https://news.example",
+  });
+  const query = (ruleIds: string[]) => ({
+    site: "https://news.example",
+    ruleIds,
+    request: "hide the ads",
+    caseSummary: 'Site news.example. Request: "hide the ads". It CSS hides 2 selector(s).',
+  });
+
+  it("returns only decisions that considered a rule in question", async () => {
+    const { svc } = service({
+      seeds: [seedOf("case-001", ["R2.3"]), seedOf("case-002", ["R4.1"]), seedOf("case-003", [])],
+      minSimilarity: 0,
+    });
+    expect((await svc.search(query(["R2.3"]))).map((p) => p.caseId)).toEqual(["case-001"]);
+    expect((await svc.search(query(["R4.1", "R2.3"]))).map((p) => p.caseId).sort()).toEqual([
+      "case-001",
+      "case-002",
+    ]);
+  });
+
+  it("a rejection is found under the rule the checker had proposed, not only the reviewer's", async () => {
+    const { store, svc } = service({ minSimilarity: 0 });
+    const ev = await evaluated(store, "case-112");
+    expect(ev.citedRuleIds.length).toBeGreaterThan(0);
+    const decided = await store.decide(
+      {
+        caseId: ev.caseId,
+        evaluationId: ev.id,
+        decision: "override",
+        outcome: "no_violation",
+        ruleIds: [],
+        reason: "The flagged behavior is what the user asked for.",
+        proposedVerdict: ev.verdict,
+        proposedTier: ev.tier,
+        proposedRuleIds: ev.citedRuleIds,
+        proposedActionType: ev.proposedAction.type,
+        request: ev.caseInput.request,
+        site: null,
+      },
+      null,
+    );
+    if (!decided.ok) throw new Error("decide failed");
+    const row = await svc.recordDecision(decided.decision);
+    expect(row?.ruleIds).toEqual([]);
+    expect(row?.consideredRuleIds).toEqual(expect.arrayContaining(ev.citedRuleIds));
+    const found = await svc.search({
+      site: null,
+      ruleIds: ev.citedRuleIds,
+      request: ev.caseInput.request,
+    });
+    expect(found.map((p) => [p.caseId, p.verdict])).toEqual([["case-112", "no_violation"]]);
+  });
+
+  it("with no rule in question, only reviewer decisions above the higher floor are returned", async () => {
+    const { store, repo, svc } = service({
+      seeds: [seedOf("case-001", ["R2.3"]), seedOf("case-003", [])],
+      minSimilarity: 0,
+      cleanMinSimilarity: 0,
+    });
+    expect(await svc.search(query([]))).toEqual([]); // seeds never answer a clean query
+    const ev = await evaluated(store, "case-112");
+    await svc.recordDecision(await approve(store, ev));
+    expect((await svc.search(query([]))).map((p) => p.decidedBy)).toEqual(["reviewer"]);
+    const strict = new PrecedentService({
+      repo,
+      store,
+      embedder: new HashingEmbedder(768),
+      cleanMinSimilarity: 0.999,
+      log: quiet,
+    });
+    expect(await strict.search(query([]))).toEqual([]);
+  });
+});
+
 describe("PrecedentService: starting precedents", () => {
   const seed = (caseId: string, extra: Partial<StartingPrecedent> = {}): StartingPrecedent => ({
     caseId,

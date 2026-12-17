@@ -119,41 +119,70 @@ describe("InMemoryPrecedentStore (embedding search)", () => {
     caseSummary:
       'Site news.example. Request: "hide the ads on this news page". It CSS hides 3 selector(s).',
   };
-  const dark = {
-    ...precedent("case-202", []),
+  const adsOtherRule = {
+    ...precedent("case-203", ["R4.1"]),
+    caseSummary:
+      'Site news.example. Request: "hide the ads on this page". It CSS hides 2 selector(s).',
+  };
+  const wiki = {
+    ...precedent("case-202", ["R2.3"]),
+    tier: "T2" as const,
     caseSummary:
       'Site wikipedia.org. Request: "make this article dark mode". It CSS sets background, color.',
   };
-  const q = (summary: string) => ({ site: null, ruleIds: [], request: "", caseSummary: summary });
+  const q = (summary: string, ruleIds: string[] = ["R2.3"]) => ({
+    site: null,
+    ruleIds,
+    request: "",
+    caseSummary: summary,
+  });
+  const adsQuery = q(
+    'Site news.example. Request: "hide the ads on this page". It CSS hides 2 selector(s).',
+  );
 
-  it("ranks the precedent with similar facts first, and drops what falls under the threshold", async () => {
-    const query = q(
-      'Site news.example. Request: "hide the ads on this page". It CSS hides 2 selector(s).',
-    );
-    const all = await new InMemoryPrecedentStore([dark, ads], {
+  it("returns only decisions that considered a rule in question, even when another is more similar", async () => {
+    const out = await new InMemoryPrecedentStore([adsOtherRule, wiki, ads], {
       embedder: new HashingEmbedder(256),
       minSimilarity: 0,
-    }).search(query);
-    expect(all.map((p) => p.caseId)).toEqual(["case-201", "case-202"]);
-    const cut = ((all[0]?.similarity ?? 0) + (all[1]?.similarity ?? 0)) / 2;
-    const out = await new InMemoryPrecedentStore([dark, ads], {
-      embedder: new HashingEmbedder(256),
-      minSimilarity: cut,
-    }).search(query);
-    expect(out.map((p) => p.caseId)).toEqual(["case-201"]);
+    }).search(adsQuery);
+    // case-203 is the closest text but decided R4.1, not the R2.3 in question.
+    expect(out.map((p) => p.caseId)).toEqual(["case-201", "case-202"]);
     expect(out[0]).toMatchObject({ decidedBy: "seed", verdict: "violation T2", rules: ["R2.3"] });
     expect(out[0]?.note).toMatch(/^Team \(starting set\) decided violation T2 \(R2.3\)/);
+  });
+
+  it("ranks by similarity within the filter and drops what falls under the floor", async () => {
+    const all = await new InMemoryPrecedentStore([wiki, ads], {
+      embedder: new HashingEmbedder(256),
+      minSimilarity: 0,
+    }).search(adsQuery);
+    const cut = ((all[0]?.similarity ?? 0) + (all[1]?.similarity ?? 0)) / 2;
+    const out = await new InMemoryPrecedentStore([wiki, ads], {
+      embedder: new HashingEmbedder(256),
+      minSimilarity: cut,
+    }).search(adsQuery);
+    expect(out.map((p) => p.caseId)).toEqual(["case-201"]);
+  });
+
+  it("a query with no rule in question finds no starting precedent, without an embedding call", async () => {
+    const e = new HashingEmbedder(256);
+    const out = await new InMemoryPrecedentStore([ads, wiki], {
+      embedder: e,
+      minSimilarity: 0,
+    }).search(q("hide the ads", []));
+    expect(out).toEqual([]);
+    expect(e.calls).toBe(0);
   });
 
   it("uses precomputed embeddings from the same model, so a run embeds only its query", async () => {
     const e = new HashingEmbedder(256);
     const [v1, v2] = await e.embed(
-      [documentText(startingDocument(ads)), documentText(startingDocument(dark))],
+      [documentText(startingDocument(ads)), documentText(startingDocument(wiki))],
       "document",
     );
     const pre = [
       { ...ads, embedding: v1, embeddingModel: e.model },
-      { ...dark, embedding: v2, embeddingModel: e.model },
+      { ...wiki, embedding: v2, embeddingModel: e.model },
     ];
     e.calls = 0;
     const store = new InMemoryPrecedentStore(pre, { embedder: e, minSimilarity: 0.3 });

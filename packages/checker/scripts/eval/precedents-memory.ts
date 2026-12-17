@@ -7,10 +7,11 @@
  * cannot affect another. Each run receives a fresh store over the starting
  * precedents (`src/precedents/starting-precedents.json`).
  *
- * Search is the same embedding similarity search the app runs over pgvector:
- * the query text and the stored decisions' texts come from the shared helpers
- * in `src/precedents/precedents.ts`, and ranking is cosine similarity with the
- * same top-k and threshold. Starting precedents carry precomputed embeddings,
+ * Search is the same search the app runs over pgvector: the shared helpers in
+ * `src/precedents/precedents.ts` give the query and stored texts and the
+ * filter (decisions that considered a rule in question; none when no rule is
+ * in question, since the app then searches reviewer decisions only), and
+ * ranking is cosine similarity with the same top-k and floor. Starting precedents carry precomputed embeddings,
  * so a run only embeds its query. Without an embedder (offline tests, or
  * `--no-embeddings`) the store falls back to rule overlap and says so in each
  * precedent's note.
@@ -28,7 +29,9 @@ import type { IEmbedder } from "../../src/ports/IEmbedder.js";
 import {
   PRECEDENT_MIN_SIMILARITY,
   PRECEDENT_TOP_K,
+  considersAny,
   documentText,
+  precedentFilter,
   queryText,
   rankBySimilarity,
   toPrecedent,
@@ -120,14 +123,22 @@ export class InMemoryPrecedentStore implements IPrecedentStore {
   async search(q: PrecedentQuery): Promise<Precedent[]> {
     if (!this.items.length) return [];
     if (!this.embedder) return this.byRuleOverlap(q);
+    // Same filter as the app: starting precedents are "seed" decisions, so a
+    // query with no rule in question (reviewer decisions only) finds none,
+    // and is answered without an embedding call.
+    const filter = precedentFilter(q.ruleIds, { minSimilarity: this.minSimilarity });
+    const candidates = this.items
+      .map((item, i) => ({ item, i }))
+      .filter(({ item }) => filter.sources.includes("seed") && considersAny(item.rules, filter));
+    if (!candidates.length) return [];
     try {
       const embedder = this.embedder;
       const [query] = await embedder.embed([queryText(q)], "query");
       const vectors = await this.ensureVectors(embedder);
       return rankBySimilarity(
         query as number[],
-        this.items.map((item, i) => ({ item, embedding: vectors[i] as number[] })),
-        { topK: this.topK, minSimilarity: this.minSimilarity },
+        candidates.map(({ item, i }) => ({ item, embedding: vectors[i] as number[] })),
+        { topK: this.topK, minSimilarity: filter.minSimilarity },
       ).map(({ item, similarity }) =>
         toPrecedent({ ...startingDocument(item), caseId: item.caseId, source: "seed" }, similarity),
       );

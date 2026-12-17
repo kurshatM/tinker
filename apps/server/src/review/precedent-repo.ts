@@ -9,6 +9,7 @@ import { cosine } from "@tinker/checker";
 import type { ActionType, TierId, VerdictKind } from "@tinker/checker/api";
 import {
   and,
+  arrayOverlaps,
   asc,
   cosineDistance,
   desc,
@@ -32,6 +33,8 @@ export interface PrecedentRecord {
   outcome: VerdictKind;
   tier: TierId | null;
   ruleIds: string[];
+  /** Rules the decision considered: decided, proposed by the checker, or left unverified. */
+  consideredRuleIds: string[];
   reason: string;
   caseSummary: string;
   request: string;
@@ -50,6 +53,8 @@ export type NewPrecedent = Omit<
 export interface NearestOptions {
   /** Only vectors from this model are compared. */
   model: string;
+  /** Only decisions whose considered rules include one of these; null = no rule filter. */
+  rules: string[] | null;
   topK: number;
   minSimilarity: number;
   sources: PrecedentSource[];
@@ -93,6 +98,7 @@ export class InMemoryPrecedentRepo implements PrecedentRepo {
     const row: PrecedentRecord = {
       ...p,
       ruleIds: [...p.ruleIds],
+      consideredRuleIds: [...p.consideredRuleIds],
       id: randomUUID(),
       embedding: null,
       embeddingModel: null,
@@ -130,7 +136,9 @@ export class InMemoryPrecedentRepo implements PrecedentRepo {
           r.embedding &&
           r.embeddingModel === opts.model &&
           r.embedding.length === query.length &&
-          opts.sources.includes(r.source),
+          opts.sources.includes(r.source) &&
+          (opts.rules === null ||
+            r.consideredRuleIds.some((x) => (opts.rules as string[]).includes(x))),
       )
       .map((r) => ({ record: { ...r }, similarity: cosine(query, r.embedding as number[]) }))
       .filter((x) => x.similarity >= opts.minSimilarity)
@@ -166,6 +174,7 @@ function toRecord(row: PrecedentRow): PrecedentRecord {
     outcome: row.outcome,
     tier: row.tier ?? null,
     ruleIds: row.ruleIds,
+    consideredRuleIds: row.consideredRuleIds,
     reason: row.reason,
     caseSummary: row.caseSummary,
     request: row.request,
@@ -235,6 +244,7 @@ export class DrizzlePrecedentRepo implements PrecedentRepo {
           isNotNull(precedents.embedding),
           eq(precedents.embeddingModel, opts.model),
           inArray(precedents.source, opts.sources),
+          opts.rules ? arrayOverlaps(precedents.consideredRuleIds, opts.rules) : undefined,
           sql`${similarity} >= ${opts.minSimilarity}`,
         ),
       )

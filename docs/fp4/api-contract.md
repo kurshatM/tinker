@@ -295,8 +295,12 @@ never fail a run or a decision.
    (`PrecedentService.init`). The migration runs `CREATE EXTENSION IF NOT EXISTS vector`, with an
    HNSW cosine index.
 3. **Search inputs:** `PrecedentQuery` gained an optional `caseSummary` (request + static_scan facts;
-   no page text). Top-k 5, cosine ≥ 0.6 (`PRECEDENT_MIN_SIMILARITY`). Only `reviewer` and `seed` rows
-   are returned: the checker's own unreviewed verdicts are saved but never retrieved.
+   no page text). Search returns only decisions that considered a rule in question (the rules
+   decided, plus those the checker proposed or left unverified; `considered_rule_ids`, migration
+   `0005_fp4_considered_rules`), ranked by cosine similarity: top 5, cosine ≥ 0.65
+   (`PRECEDENT_MIN_SIMILARITY`). With no rule in question, only reviewer decisions with cosine ≥ 0.80
+   are returned. Only `reviewer` and `seed` rows are returned: the checker's own unreviewed verdicts
+   are saved but never retrieved.
 4. **What a precedent says:** `note` stays, and structured fields were added (`decidedBy`, `outcome`,
    `tier`, `reason`, `caseSummary`, `decidedAt`), also on `PrecedentView` (optional).
 5. **Write tool:** `SimulatedTinkerExecutor`, kind `live`. Deliver / Deliver with checklist →
