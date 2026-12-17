@@ -18,7 +18,10 @@
  * pnpm --filter @tinker/checker exec tsx scripts/build-starting-precedents.ts --write    # write without embeddings
  * pnpm --filter @tinker/checker exec tsx scripts/build-starting-precedents.ts --write --embed
  *
- * --embed needs GEMINI_API_KEY (env or apps/server/.env); one batch call.
+ * --embed needs GEMINI_API_KEY (env or apps/server/.env). It embeds only precedents whose
+ * text or model changed (one batch call); unchanged ones keep their stored vector, so
+ * --write alone never drops or recomputes embeddings. The file keeps each embedding on
+ * one line; biome.json leaves it unformatted.
  *
  * @packageDocumentation
  */
@@ -32,7 +35,11 @@ import { type CorpusCase, loadCorpus } from "../src/case/case.js";
 import { fp2Dir, fp2Path } from "../src/fp2.js";
 import { getRule, loadPolicy } from "../src/policy/policy.js";
 import { describeCase, documentText } from "../src/precedents/precedents.js";
-import { type StartingPrecedent, startingDocument } from "../src/precedents/starting.js";
+import {
+  type StartingPrecedent,
+  parseStartingPrecedents,
+  startingDocument,
+} from "../src/precedents/starting.js";
 import { readGoldenIds } from "./eval/shared.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -100,6 +107,25 @@ const uncovered = policy.rules.filter((r) => !precedents.some((p) => p.rules.inc
 if (uncovered.length)
   console.log(`No non-golden case cites: ${uncovered.map((r) => r.id).join(", ")}`);
 
+// A stored vector is kept while its text and model are unchanged, so
+// rewriting the file never needs an API call; --embed fills in the rest.
+const stored = new Map<string, StartingPrecedent>();
+if (existsSync(out)) {
+  for (const p of parseStartingPrecedents(JSON.parse(readFileSync(out, "utf8"))))
+    stored.set(p.caseId, p);
+}
+for (const p of precedents) {
+  const old = stored.get(p.caseId);
+  if (
+    old?.embedding &&
+    old.embeddingModel &&
+    documentText(startingDocument(old)) === documentText(startingDocument(p))
+  ) {
+    p.embeddingModel = old.embeddingModel;
+    p.embedding = old.embedding;
+  }
+}
+
 if (flags.has("--embed")) {
   const envFile = join(fp2Dir(), "..", "apps", "server", ".env");
   if (existsSync(envFile) && typeof process.loadEnvFile === "function")
@@ -109,19 +135,37 @@ if (flags.has("--embed")) {
     console.error("GEMINI_API_KEY is not set (env or apps/server/.env).");
     process.exit(2);
   }
-  const vectors = await embedder.embed(
-    precedents.map((p) => documentText(startingDocument(p))),
-    "document",
+  const todo = precedents.filter((p) => p.embeddingModel !== embedder.model || !p.embedding);
+  if (todo.length) {
+    const vectors = await embedder.embed(
+      todo.map((p) => documentText(startingDocument(p))),
+      "document",
+    );
+    todo.forEach((p, i) => {
+      p.embeddingModel = embedder.model;
+      p.embedding = (vectors[i] as number[]).map((x) => Math.round(x * 1e6) / 1e6);
+    });
+  }
+  console.log(
+    `Embedded ${todo.length} with ${embedder.model} (${embedder.dimensions} dimensions); ${precedents.length - todo.length} reused.`,
   );
-  precedents.forEach((p, i) => {
-    p.embedding = (vectors[i] as number[]).map((x) => Math.round(x * 1e6) / 1e6);
-    p.embeddingModel = embedder.model;
+}
+const missing = precedents.filter((p) => !p.embedding).length;
+if (missing) console.log(`${missing} precedent(s) have no embedding; run with --embed.`);
+
+/** Two-space JSON with each embedding on one line, so a precedent fits on one screen. */
+function format(list: StartingPrecedent[]): string {
+  const items = list.map((p) => {
+    const { embedding, ...rest } = p;
+    let text = JSON.stringify(embedding ? { ...rest, embedding: "@EMBEDDING@" } : rest, null, 2);
+    if (embedding) text = text.replace('"@EMBEDDING@"', JSON.stringify(embedding));
+    return text.replace(/^/gm, "  ");
   });
-  console.log(`Embedded with ${embedder.model} (${embedder.dimensions} dimensions).`);
+  return `[\n${items.join(",\n")}\n]\n`;
 }
 
 if (flags.has("--write")) {
-  writeFileSync(out, `${JSON.stringify(precedents, null, 1)}\n`);
+  writeFileSync(out, format(precedents));
   console.log(`Wrote ${out}`);
 } else {
   console.log("Nothing written. Re-run with --write (and --embed to precompute embeddings).");
