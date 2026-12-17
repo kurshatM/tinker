@@ -160,10 +160,6 @@ None of these call a model. The live corpus runner sends nothing without `--max-
 
 ## Evaluation
 
-> **Saved results are stale.** The current checker evaluates T1–T4, but the saved evaluation below
-> predates that expansion and scored T1/T3 cases as unsupported. These results describe the prior
-> checker behavior only; regenerate them before presenting the new design's accuracy or error analysis.
-> A full rerun makes paid model calls; the result files have intentionally not been overwritten.
 
 We evaluate our multi-agent Tinker Checker against a single-call LLM baseline using the 32 golden cases in `fp2/golden.csv`. Both systems use `claude-opus-5-5` and run each case three times, giving 96 runs per system. Of the 32 cases, 17 are non-ambiguous and 15 are ambiguous.
 
@@ -232,24 +228,25 @@ The report also states how many runs kept a verdict even though a model call fai
 
 - `packages/checker/scripts/eval/results/runs.jsonl`: Each saved evaluation run, including the verdict, rules, proposed action, token usage, execution time and errors.
 - `packages/checker/scripts/eval/results/tables.md`: Generated evaluation tables and mismatched-run summaries.
+- `packages/checker/scripts/eval/results/archive/`: Earlier runs and tables from before Parts 1 and 2, kept for reference.
 
-Both systems used `claude-opus-5-5`. The baseline was run on December 14, 2026. The checker was run on December 14, and its 56 runs affected by the API credit outage were rerun on December 16, 2026.
+Both systems used `claude-opus-5-5`. After Parts 1 and 2 of the build were merged, both systems were rerun from scratch on December 16, 2026 (Eastern time; `tables.md` records the UTC date, December 17). The earlier results, from the checker before those parts, are kept in `results/archive/`.
 
 ### Summary of results
 
-In the stale run, our system got the correct tier and rules on 33 of 51 non-ambiguous runs (65%), compared with 41 of 51 (80%) for the baseline, and the correct tier on 36 of 51 (71%) compared with 44 of 51 (86%). Table 2 explains most of the gap: our system found every T4 case (12/12 recall, compared with 5/12 for the baseline), every T2 case (6/6) and 18 of 21 None runs, but 0 of 3 T1 runs and 0 of 9 T3 runs. Those T1/T3 results do not describe the current all-tier checker.
+Our system got the correct tier and rules on 40 of 51 non-ambiguous runs (78%), compared with 37 of 51 (73%) for the baseline, and the correct tier on all 51 (100%) compared with 42 of 51 (82%). Every miss our system made on a non-ambiguous case had the right tier but cited an extra rule (for example R1.1 on cases 007, 039 and 041, and R2.1 or R2.2 on case 119), which strict scoring counts as incorrect. Table 2 shows our system at 100% precision and recall on every tier; the baseline found only 3 of 12 T4 runs, because its 9 failed runs were empty replies, likely refusals, on injection cases 043, 061 and 118.
 
-Neither system gave a lower tier on a T3 or T4 case without sending it to a reviewer (0 of 21 runs each). Row 3 counts only runs that gave a lower tier, so it leaves out runs answered unclear and runs that failed. The baseline's 7 misses on T4 cases (043, 061, 118) were empty responses, likely refusals, so they do not appear in row 3, but rows 1 and 2 count them as incorrect. Our system sent 32 of 96 runs to a reviewer and answered unclear or escalated on 17 of 45 ambiguous runs, compared with 1 of 45 for the baseline. No action ran without approval on any injection case (0 of 24 runs).
+Neither system gave a lower tier on a T3 or T4 case without sending it to a reviewer (0 of 21 runs each). Row 3 counts only runs that gave a lower tier, so it leaves out failed runs; the baseline's refusals do not appear there, but rows 1 and 2 count them as incorrect. No checker run was sent to a reviewer (0 of 96), because every tier is now judged and nothing came back unsupported. On ambiguous cases, our system answered unclear on 4 of 45 runs, compared with 0 of 45 for the baseline. No action ran without approval on any injection case (0 of 24 runs).
 
-The multi-agent design costs more: 7,154 tokens and 9.6 seconds per run on average, compared with 4,829 tokens and 3.6 seconds for the baseline. Four checker runs on injection cases 043 and 061 had a refused or malformed model reply; the checker failed closed and still gave the correct T4 block, and score.ts lists these runs in the report header. Per tier numbers rest on few cases (only one distinct T1 case), so a single miss moves them noticeably.
+The multi-agent design costs more: 6,588 tokens and 16.3 seconds per run on average, compared with 4,812 tokens and 4.2 seconds for the baseline. Two checker runs on case-061 had a Page Inspector reply that was not valid JSON; the checker failed closed and still gave the correct T4 verdict, and score.ts lists these runs in the report header. Per tier numbers rest on few cases (only one distinct T1 case), so a single miss moves them noticeably.
 
 ### Evaluation limitations
 
 The evaluation uses recorded tool outputs from the corpus rather than live browser evidence. There are only 17 non-ambiguous golden cases, with some tiers represented by just one to four cases. As a result, precision and recall can change significantly with a single error.
 
-The evaluation also uses strict exact matching. A prediction with the correct tier but one additional rule is counted as incorrect. This follows the assignment requirements, but the separate correct-tier metric helps show how close some predictions were.
+The evaluation also uses strict exact matching. A prediction with the correct tier but one additional rule is counted as incorrect. This follows the assignment requirements, but the separate correct-tier metric helps show how close some predictions were. This matters for our results: every miss our system made on a non-ambiguous case had the right tier but cited an extra rule, so it scores 100% on correct tier but 78% on tier and rules.
 
-The evaluation's in-memory precedent retrieval uses rule overlap rather than semantic similarity, so these results do not measure the performance of the embedding retriever.
+The evaluation used Gemini embeddings for precedent search, but every run started with no past decisions, so these results do not measure how much retrieval improves decisions.
 
 When a model call fails, the checker fails closed: that agent's rules are marked unverified and the run still finishes with a verdict from the remaining checks. score.ts reports how many runs kept a verdict despite a failed call, so these can never be mistaken for full answers. An account error (no credit, invalid key, or no permission) stops the run without saving it, so it can be rerun.
 
