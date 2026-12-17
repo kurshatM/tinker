@@ -5,19 +5,29 @@
 //   CHECKER_MODEL      defaults to claude-opus-5-5
 //   FP2_DIR            folder with policy.md + corpus.jsonl (defaults to repo fp2/)
 //   CHECKER_MAX_CONCURRENT_RUNS  background runs at once (default 2)
+//   GEMINI_API_KEY     embeds precedents for search by meaning (Part 2); without
+//                      it decisions are still saved, and precedent search fails
+//                      safe (each case is decided without precedents)
+//   GEMINI_EMBEDDING_MODEL       defaults to gemini-embedding-2 (768 dimensions)
+//   PRECEDENT_MIN_SIMILARITY     cosine threshold for a "similar" past decision (default 0.6)
 // (CHECKER_API_TOKEN, the shared bearer token for /v1, is read in src/index.ts.)
 
 import {
   DEFAULT_CHECKER_MODEL,
   ModelClientGraderLlm,
   RetryingGraderLlm,
+  STARTING_PRECEDENTS,
   UnavailableGraderLlm,
+  embedderFromEnv,
   loadCorpus,
   loadPolicy,
 } from "@tinker/checker";
 import { AnthropicDirectClient } from "@tinker/core";
 import { getDb } from "../db/client.js";
 import { DrizzleReviewStore } from "../review/drizzle-store.js";
+import { DrizzlePrecedentRepo } from "../review/precedent-repo.js";
+import { PrecedentService } from "../review/precedent-service.js";
+import { DrizzleSimActionRepo, SimulatedTinkerExecutor } from "../review/sim-executor.js";
 import type { ReviewStore } from "../review/store.js";
 import type { CheckerRouteDeps } from "../routes/checker.js";
 
@@ -51,13 +61,32 @@ export function defaultCheckerDeps(env: NodeJS.ProcessEnv = process.env): Checke
         }),
       )
     : new UnavailableGraderLlm("ANTHROPIC_API_KEY is not set on the server");
+  const store = lazyStore();
+  const policy = loadPolicy();
+  const minSimilarity = Number(env.PRECEDENT_MIN_SIMILARITY);
+  const precedents = new PrecedentService({
+    repo: new DrizzlePrecedentRepo(() => getDb()),
+    store,
+    embedder: embedderFromEnv(env),
+    seeds: STARTING_PRECEDENTS,
+    ...(minSimilarity > 0 && minSimilarity < 1 ? { minSimilarity } : {}),
+  });
+  // Seeds the starting precedents and embeds rows saved without a vector.
+  // Never throws; a database that isn't up yet is retried on first search.
+  void precedents.init();
   return {
-    store: lazyStore(),
+    store,
     llm,
     llmConfigured: !!key,
     model,
-    policy: loadPolicy(),
+    policy,
     corpus: loadCorpus(),
     maxConcurrentRuns: Math.max(1, Number(env.CHECKER_MAX_CONCURRENT_RUNS) || 2),
+    precedents,
+    onEvaluationSaved: (record) => precedents.recordEvaluation(record),
+    onDecisionSaved: async (decision) => {
+      await precedents.recordDecision(decision);
+    },
+    executor: new SimulatedTinkerExecutor(new DrizzleSimActionRepo(() => getDb()), policy.version),
   };
 }

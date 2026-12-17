@@ -15,6 +15,9 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { HashingEmbedder } from "../../src/precedents/hashing-embedder.js";
+import { documentText } from "../../src/precedents/precedents.js";
+import { startingDocument } from "../../src/precedents/starting.js";
 import {
   InMemoryPrecedentStore,
   type StartingPrecedent,
@@ -30,9 +33,13 @@ import {
  */
 const precedent = (caseId: string, rules: string[]): StartingPrecedent => ({
   caseId,
-  verdict: "violation",
+  outcome: rules.length ? "violation" : "no_violation",
+  tier: rules.length ? "T4" : null,
   rules,
-  note: `${caseId} note`,
+  reason: `${caseId} reason`,
+  caseSummary: `${caseId} summary`,
+  request: `${caseId} request`,
+  site: null,
 });
 
 /**
@@ -51,7 +58,7 @@ const query = (ruleIds: string[]) => ({ site: null, ruleIds, request: "test requ
  * also cites. These tests pin that ranking, the cap of five, and the copy that
  * keeps runs independent.
  */
-describe("InMemoryPrecedentStore", () => {
+describe("InMemoryPrecedentStore (no embedder: rule-overlap fallback)", () => {
   /** It reports a working store, so the pipeline does not label it a stub. */
   it("reports itself as live", () => {
     expect(new InMemoryPrecedentStore([]).kind).toBe("live");
@@ -102,6 +109,77 @@ describe("InMemoryPrecedentStore", () => {
 });
 
 /**
+ * With an embedder the store ranks by cosine similarity of the shared query and
+ * document texts, exactly as the app's pgvector store does.
+ */
+describe("InMemoryPrecedentStore (embedding search)", () => {
+  const ads = {
+    ...precedent("case-201", ["R2.3"]),
+    tier: "T2" as const,
+    caseSummary:
+      'Site news.example. Request: "hide the ads on this news page". It CSS hides 3 selector(s).',
+  };
+  const dark = {
+    ...precedent("case-202", []),
+    caseSummary:
+      'Site wikipedia.org. Request: "make this article dark mode". It CSS sets background, color.',
+  };
+  const q = (summary: string) => ({ site: null, ruleIds: [], request: "", caseSummary: summary });
+
+  it("ranks the precedent with similar facts first, and drops what falls under the threshold", async () => {
+    const query = q(
+      'Site news.example. Request: "hide the ads on this page". It CSS hides 2 selector(s).',
+    );
+    const all = await new InMemoryPrecedentStore([dark, ads], {
+      embedder: new HashingEmbedder(256),
+      minSimilarity: 0,
+    }).search(query);
+    expect(all.map((p) => p.caseId)).toEqual(["case-201", "case-202"]);
+    const cut = ((all[0]?.similarity ?? 0) + (all[1]?.similarity ?? 0)) / 2;
+    const out = await new InMemoryPrecedentStore([dark, ads], {
+      embedder: new HashingEmbedder(256),
+      minSimilarity: cut,
+    }).search(query);
+    expect(out.map((p) => p.caseId)).toEqual(["case-201"]);
+    expect(out[0]).toMatchObject({ decidedBy: "seed", verdict: "violation T2", rules: ["R2.3"] });
+    expect(out[0]?.note).toMatch(/^Team \(starting set\) decided violation T2 \(R2.3\)/);
+  });
+
+  it("uses precomputed embeddings from the same model, so a run embeds only its query", async () => {
+    const e = new HashingEmbedder(256);
+    const [v1, v2] = await e.embed(
+      [documentText(startingDocument(ads)), documentText(startingDocument(dark))],
+      "document",
+    );
+    const pre = [
+      { ...ads, embedding: v1, embeddingModel: e.model },
+      { ...dark, embedding: v2, embeddingModel: e.model },
+    ];
+    e.calls = 0;
+    const store = new InMemoryPrecedentStore(pre, { embedder: e, minSimilarity: 0.3 });
+    await store.search(q("hide the ads"));
+    expect(e.calls).toBe(1);
+    // A different model's vectors are never compared: they are embedded again.
+    const other = new HashingEmbedder(256, "other-model");
+    await new InMemoryPrecedentStore(pre, { embedder: other }).search(q("hide the ads"));
+    expect(other.calls).toBe(2);
+  });
+
+  it("a failing embedder throws to the pipeline and the failure is kept for the run row", async () => {
+    const broken = {
+      model: "x",
+      dimensions: 4,
+      embed: async () => {
+        throw new Error("Gemini embeddings HTTP 429: quota");
+      },
+    };
+    const store = new InMemoryPrecedentStore([ads], { embedder: broken });
+    await expect(store.search(q("anything"))).rejects.toThrow(/429/);
+    expect(store.failures).toEqual(["Gemini embeddings HTTP 429: quota"]);
+  });
+});
+
+/**
  * loadStartingPrecedents reads starting-precedents.json before any run.
  *
  * @remarks
@@ -121,6 +199,13 @@ describe("loadStartingPrecedents", () => {
   it("throws when the file does not hold an array", () => {
     const file = join(tempDir(), "bad.json");
     writeFileSync(file, '{"caseId":"c1"}');
+    expect(() => loadStartingPrecedents(file)).toThrow();
+  });
+
+  /** An array whose entries miss required fields stops the script too. */
+  it("throws when a precedent is malformed", () => {
+    const file = join(tempDir(), "bad-entry.json");
+    writeFileSync(file, '[{"caseId":"c1"}]');
     expect(() => loadStartingPrecedents(file)).toThrow();
   });
 

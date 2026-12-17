@@ -12,8 +12,9 @@ frozen**, so the seeded results come from the final system. Work through these s
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
    - [x] Pranav, PR #2 (`eval-followups`): merged into `fp4` as `b7a7c76` on 2026-12-16, together with the re-run of the 56 checker runs lost to the credit outage (`eval-rerun`, `8a7d9f8`). Corrected checker: 33/51 (65%) vs the baseline's 41/51 (80%). Details in `docs/fp4/pr-review-pranav.md`.
    - [x] PR #3 (`readme-update`: Part 4 README section): merged into `fp4` as `d8d43b1` on 2026-12-16. The design justification goes in the report only (answered on the PR).
-   - [ ] Part 1: `run_case`, with precedents passed to the Adjudicator.
-   - [ ] Part 2: the write tool, the embedding precedent store and its schema/migration.
+   - [ ] Part 1: `run_case` (still defaults to `evaluateCase`), and whether a precedent can change a verdict (asked 2026-12-16; proposed a narrow T2-only rule-drop).
+   - [x] Part 2 (Weijia): the write tool (`SimulatedTinkerExecutor`), embedding precedent search (Gemini + pgvector), `record_case`, migration `0003_fp4_precedents`. Pushed straight to `fp4` (no PR) on 2026-12-16, `835880a`..`5df5f82`, including the production wiring. Checked 2026-12-16 with no API key: checker 153, server 46 (+6 skipped, need Postgres), extension 27 tests pass; server and review page build; no secrets in the diff. Precedents now reach the Adjudicator, which lists them and flags a differing human decision but doesn't change the verdict.
+   - [ ] Render needs `GEMINI_API_KEY` (dashboard: Environment → add → Save, which redeploys). Without it, decisions are saved but every case is decided without precedents, and the case-108 → case-065 example won't work.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
      - `RunCase` default in `apps/server/src/review/services.ts` → `run_case`;
      - `IActionExecutor` → Part 2's write tool (`kind: "live"`);
@@ -37,8 +38,9 @@ frozen**, so the seeded results come from the final system. Work through these s
    - [ ] If the real write tool replaced the stub, the test server needs a fake executor, so it never calls Part 2's live tool.
 4. **Clean the deployed database** (a dashboard change: Kurshat does it).
    - [ ] Before seeding, remove the stale FP3 rows found on 2026-12-12 (see "Deployed queue check" below). Otherwise the script reuses case-001's FP3 result instead of running it on the final system. Neon → SQL Editor:
-     `truncate action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
-     plus any tables Part 2 adds for decisions or precedents. Keep any starting precedents Part 2 seeds on purpose, after checking with Weijia.
+     `truncate tinker_sim_actions, precedents, action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
+     (Part 2's two tables reference `case_evaluations`, so Postgres refuses the truncate without them.) Then restart the
+     service (Manual Deploy → Restart): on boot it re-inserts the 17 starting precedents, so they survive the cleanup.
 5. **Free check of the deployed app.**
    - [ ] `node scripts/seed-deployed.mjs --dry-run`. It uses the token from `CHECKER_DEPLOY_TOKEN` in `apps/server/.env` and only sends GET requests.
    - [ ] Expect `not_run` for every case, and "would run" for all 12 seed rows.
@@ -74,9 +76,8 @@ frozen**, so the seeded results come from the final system. Work through these s
 |---|---|---|
 | Part 1 | `run_case` entry point: not on any branch yet | `RunCase` in `apps/server/src/review/jobs.ts`, defaulting to `evaluateCase` (FP3 pipeline) |
 | Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
-| Part 2 | Write tool: not on any branch yet | `StubActionExecutor` (`apps/server/src/review/executor.ts`): records what it would do, changes nothing |
-| Part 2 | Embedding precedent search (pgvector) and the precedent/decision schema | `ReviewDecisionPrecedentStore` (`apps/server/src/review/precedents.ts`): rule + request-word + site overlap over `review_decisions` |
-| Part 4 | Done: PRs #1, #2 and #3 merged (2026-12-16). Design justification goes in the report. Re-run the eval on the final system if Parts 1/2 change the pipeline (team decision) | n/a |
+| Part 2 | Done 2026-12-16 (`5df5f82`): write tool, embedding precedent search, `precedents` and `tinker_sim_actions` tables. Render still needs `GEMINI_API_KEY` | stubs stay only in the local seed test server |
+| Part 4 | Done: PRs #1, #2 and #3 merged (2026-12-16). Part 2 changed the pipeline (precedent search before every decision, CSS parse failures), and Weijia's doc says both systems must be re-run before the final tables. Spends API credit; team decision | n/a |
 
 Open questions for each are in `docs/fp4/api-contract.md`.
 
@@ -224,3 +225,19 @@ It exits non-zero if any check fails.
 
 Dry run on fp4 @ 0304b19 (2026-12-12): 424 files, 1.1 MB. All the secret checks pass. The only failures are the three eval items (scripts, score.ts, results), which are expected because Pranav's PR #1 (`eval-harness`) isn't on fp4 yet. The script's paths match his PR (`packages/checker/scripts/eval/*.ts` and `results/runs.jsonl` / `results/tables.md`), and `results/` isn't gitignored. Once his PR is retargeted to fp4 and merged, and he commits his saved results, re-run the script for the final zip.
 
+## Part 2 landed (2026-12-16)
+
+- Weijia's commits are on `fp4` and Render redeployed: `/health` 200, `/v1/status` database ok, the token
+  gate still returns 401. The queue has one more stale row: case-002 was run at 20:39 UTC, before her push,
+  on the old code. The step-4 truncate covers it.
+- 7 grading-table cases were among her 17 starting precedents (case-001, 003, 004, 014, 042, 044, 067), so
+  each would retrieve its own label as a past decision. Swapped in `docs/fp4/report-part3.md` for non-golden,
+  non-starting cases of the same type that the saved FP3 run got right: case-082, 110, 083, 091, 055, 113,
+  071. The seed list in `scripts/seed-deployed.mjs` now runs case-082 and case-091 instead of case-001 and
+  case-014.
+- The report's Human Oversight section now describes the simulated write tool, the embedding search
+  (≥ 0.6 cosine, top 5, reviewer and team decisions only) and the Adjudicator's precedent note.
+- Fake-model seeding test re-run on `fp4` after her commits (local, free): 12 runs started, case-095
+  approved once, case-108 override saved, case-065 lists case-108; a second invocation started 0 runs.
+  The test server still uses the stub executor and the old in-memory precedent store, so it tests the
+  flow, not Gemini similarity.

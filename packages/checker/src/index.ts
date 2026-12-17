@@ -40,7 +40,40 @@ export {
   StubPrecedentStore,
   type IPrecedentStore,
   type Precedent,
+  type PrecedentQuery,
+  type PrecedentSource,
 } from "./agents/precedent-retriever.js";
+export type { IEmbedder, EmbedKind } from "./ports/IEmbedder.js";
+export {
+  GeminiEmbedder,
+  type GeminiEmbedderOptions,
+  embedderFromEnv,
+  DEFAULT_EMBEDDING_MODEL,
+  DEFAULT_EMBEDDING_DIMENSIONS,
+} from "./adapters/gemini-embedder.js";
+export {
+  describeCase,
+  documentText,
+  queryText,
+  precedentNote,
+  outcomeText,
+  cosine,
+  rankBySimilarity,
+  roundSimilarity,
+  toPrecedent,
+  PRECEDENT_TOP_K,
+  PRECEDENT_MIN_SIMILARITY,
+  type CaseFacts,
+  type PrecedentDocument,
+} from "./precedents/precedents.js";
+export { HashingEmbedder } from "./precedents/hashing-embedder.js";
+export {
+  STARTING_PRECEDENTS,
+  parseStartingPrecedents,
+  startingDocument,
+  type StartingPrecedent,
+} from "./precedents/starting.js";
+export { TOOLS, getTool, type ToolSpec, type ToolAccess, type ToolKind } from "./tools/catalog.js";
 export { adjudicate } from "./agents/adjudicator.js";
 export { proposeAction } from "./agents/action.js";
 export {

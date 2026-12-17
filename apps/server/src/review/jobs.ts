@@ -4,7 +4,7 @@
 // restart: on boot, recoverInterrupted() marks them failed.
 
 import type { IPrecedentStore } from "@tinker/checker";
-import type { CaseInput, EvaluationResult, Job } from "@tinker/checker/api";
+import type { CaseInput, EvaluationRecord, EvaluationResult, Job } from "@tinker/checker/api";
 import { RESTART_JOB_ERROR, type ReviewStore } from "./store.js";
 
 /** Part 1's run_case: one case in, one evaluation out (docs/fp4/api-contract.md). */
@@ -12,6 +12,9 @@ export type RunCase = (
   input: CaseInput,
   deps: { precedents: IPrecedentStore },
 ) => Promise<EvaluationResult>;
+
+/** Called with every saved evaluation (Part 2 saves it as a precedent). Errors are logged. */
+export type OnEvaluationSaved = (record: EvaluationRecord) => Promise<unknown>;
 
 export type SubmitResult =
   | { ok: true; job: Job }
@@ -35,6 +38,7 @@ export class JobRunner {
     private readonly precedents: IPrecedentStore,
     private readonly maxConcurrent = 2,
     private readonly log: Pick<Console, "error"> = console,
+    private readonly onEvaluationSaved?: OnEvaluationSaved,
   ) {}
 
   /** Refuses when the case already has a queued/running job or a pending review. */
@@ -82,6 +86,13 @@ export class JobRunner {
         const result = await this.runCase(input, { precedents: this.precedents });
         const record = await this.store.insertEvaluation(result);
         await this.store.finishJob(jobId, record.id);
+        if (this.onEvaluationSaved) {
+          try {
+            await this.onEvaluationSaved(record);
+          } catch (err) {
+            this.log.error(`[jobs] onEvaluationSaved for job ${jobId}:`, err);
+          }
+        }
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         await this.store.failJob(jobId, (message || "Run failed").slice(0, MAX_ERROR));

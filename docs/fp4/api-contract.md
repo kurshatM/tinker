@@ -190,7 +190,7 @@ Execution:
   "id": "uuid", "evaluationId": "uuid", "caseId": "case-061",
   "actionType": "block",
   "status": "succeeded",       // "pending" | "succeeded" | "failed" | "interrupted"
-  "tool": "stub",              // which executor ran it: "stub" until Part 2's write tool lands
+  "tool": "live",              // which executor ran it: "live" (Part 2's SimulatedTinkerExecutor) or "stub" in tests
   "summary": "…", "error": null,
   "createdAt": "…", "finishedAt": "…"
 }
@@ -215,6 +215,8 @@ All of this is in Postgres, so pending reviews and past decisions survive a rest
 | `review_decisions` | one row per decision, unique per evaluation |
 | `action_executions` | one row per approved action, unique per evaluation |
 | `custom_cases` | pasted cases added with `POST /v1/cases` |
+| `precedents` (Part 2) | every decision: the checker's on each run, the reviewer's on each decision, and the team's starting set; rules, outcome, reason, case summary, `embedding vector(768)` |
+| `tinker_sim_actions` (Part 2) | what the write tools changed in the simulated Tinker system, unique per (evaluation, tool) |
 
 **On boot** the server marks every `queued` or `running` job as `failed` ("Server restarted while the
 run was in progress"); runs live in the server process, so they can't resume. Any `pending` execution
@@ -223,7 +225,7 @@ for a person to check. If the database is unreachable at boot and recovery is sk
 `POST /v1/cases/:id/run` fails any `queued`/`running` job for that case that this process didn't start
 (one server instance), so an orphaned job never blocks a case.
 
-## Interfaces the server calls (stubs until Part 1 and Part 2 deliver)
+## Interfaces the server calls (Part 2 delivered; `run_case` still waits for Part 1)
 
 ```ts
 // Part 1: one case in, one evaluation out.
@@ -233,10 +235,19 @@ type RunCase = (input: CaseInput, deps: { precedents: IPrecedentStore }) => Prom
 // Part 2: past decisions in, precedents out (packages/checker/src/agents/precedent-retriever.ts).
 interface IPrecedentStore {
   readonly kind: "stub" | "live";
-  search(q: { site: string | null; ruleIds: string[]; request: string }): Promise<Precedent[]>;
+  search(q: {
+    site: string | null; ruleIds: string[]; request: string;
+    caseSummary?: string;            // describeCase(): request + static_scan facts, never page text
+  }): Promise<Precedent[]>;          // throws on failure; the pipeline decides without precedents
 }
-interface Precedent { caseId: string; verdict: string; rules: string[]; similarity: number; note: string }
-// today: ReviewDecisionPrecedentStore, a word-and-rule-overlap search over review_decisions.
+interface Precedent {
+  caseId: string; verdict: string; rules: string[]; similarity: number; note: string;
+  decidedBy?: "reviewer" | "seed" | "checker"; outcome?: VerdictKind; tier?: TierId | null;
+  reason?: string; caseSummary?: string; decidedAt?: string;
+}
+// production: PrecedentService (apps/server/src/review/precedent-service.ts), Gemini embeddings +
+// pgvector cosine search over `precedents`. ReviewDecisionPrecedentStore stays as the default
+// when no store is passed (tests).
 
 // Part 2: the write tool, called only after a reviewer approves.
 interface IActionExecutor {
@@ -245,11 +256,16 @@ interface IActionExecutor {
     evaluationId: string; caseId: string; action: ProposedAction; input: CaseInput;
   }): Promise<{ ok: boolean; summary: string; detail?: unknown }>;
 }
-// today: StubActionExecutor, which records what it would have done and changes nothing.
+// production: SimulatedTinkerExecutor (apps/server/src/review/sim-executor.ts), kind "live".
+// StubActionExecutor stays as the default when none is passed (tests, the seeding test server).
 
-// Part 2 (optional): told about every saved decision, e.g. to embed it.
+// Part 2: told about every saved decision and every saved evaluation (record_case).
 type OnDecisionSaved = (decision: Decision) => Promise<void>;
+type OnEvaluationSaved = (record: EvaluationRecord) => Promise<unknown>;   // new; JobRunner calls it
 ```
+
+Production wiring (`apps/server/src/checker/wiring.ts`) passes all four. Both hooks log errors and
+never fail a run or a decision.
 
 ## Open questions
 
@@ -274,7 +290,34 @@ type OnDecisionSaved = (decision: Decision) => Promise<void>;
 5. **Errors.** Does `run_case` throw on a model failure, or return a fail-closed evaluation? The job
    becomes `failed` only when it throws.
 
-### For Part 2 (tools, precedent store, database)
+### For Part 2 (tools, precedent store, database): answered 2026-12-16 (Weijia)
+
+1. **Schema:** a separate `precedents` table (migration `0003_fp4_precedents`), filled through
+   `OnEvaluationSaved` (source `checker`, every run) and `OnDecisionSaved` (source `reviewer`, every
+   approve or override), plus the team's starting set (source `seed`, inserted at boot).
+   `review_decisions` is unchanged. Columns: rules, outcome, tier, reason, case summary, request,
+   site, action type, `embedding vector(768)`, embedding model. Unique per (source, evaluation).
+2. **Embeddings:** Gemini `gemini-embedding-2` at 768 dimensions (`GEMINI_API_KEY`), called with
+   plain fetch. Computed on save; a row whose embedding failed is kept and embedded at the next boot
+   (`PrecedentService.init`). The migration runs `CREATE EXTENSION IF NOT EXISTS vector`, with an
+   HNSW cosine index.
+3. **Search inputs:** `PrecedentQuery` gained an optional `caseSummary` (request + static_scan facts;
+   no page text). Top-k 5, cosine ≥ 0.6 (`PRECEDENT_MIN_SIMILARITY`). Only `reviewer` and `seed` rows
+   are returned: the checker's own unreviewed verdicts are saved but never retrieved.
+4. **What a precedent says:** `note` stays, and structured fields were added (`decidedBy`, `outcome`,
+   `tier`, `reason`, `caseSummary`, `decidedAt`), also on `PrecedentView` (optional).
+5. **Write tool:** `SimulatedTinkerExecutor`, kind `live`. Deliver / Deliver with checklist →
+   `save_modification`; Auto-correct → `regenerate`; Hold for consent → `request_consent`; Block →
+   `block_modification` + `regenerate`; Escalate → `close_case`. Writes go to `tinker_sim_actions`,
+   unique per (evaluation, tool), so it is idempotent. A failed write returns `ok: false` with what
+   was done before it.
+6. **Migrations:** `0003_fp4_precedents`, after `0002_fp4_review`. Its tables reference
+   `case_evaluations`, so a cleanup `truncate` must list them too:
+   `truncate tinker_sim_actions, precedents, action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
+   then restart the server, which re-inserts the starting precedents.
+
+Original questions:
+
 
 1. **Precedent/decision schema.** The server saves decisions in `review_decisions` (shape above).
    Will your precedent store read that table (adding an `embedding vector(…)` column), or do you want
