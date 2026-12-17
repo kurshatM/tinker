@@ -1,4 +1,4 @@
-// FP4 Part 2 tables.
+// FP4 precedent and write-tool tables.
 //   precedents          every decision: one row per evaluation (source
 //                       "checker"), one per reviewer decision ("reviewer"),
 //                       plus the team's starting set ("seed"). Rules, outcome,

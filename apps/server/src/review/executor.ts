@@ -1,7 +1,8 @@
 // The write tool: runs a proposed action, and is called only after a reviewer
-// approves (decisions.ts), once per evaluation. Part 2 owns the real tool;
-// until it lands, StubActionExecutor records what would have happened and
-// changes nothing. See docs/fp4/api-contract.md, "Interfaces the server calls".
+// approves (decisions.ts), once per evaluation. Production uses
+// SimulatedTinkerExecutor (sim-executor.ts); StubActionExecutor, the default
+// when none is passed (tests), records what would have happened and changes
+// nothing. See docs/fp4/api-contract.md, "Interfaces the server calls".
 
 import type { CaseInput, ProposedAction } from "@tinker/checker/api";
 
@@ -39,7 +40,7 @@ export class StubActionExecutor implements IActionExecutor {
   async execute(req: ExecuteRequest): Promise<ExecuteResult> {
     return {
       ok: true,
-      summary: `Stub write tool: would ${WOULD[req.action.type] ?? req.action.type} (${req.action.label}). Part 2's write tool isn't wired in yet, so nothing changed.`,
+      summary: `Stub write tool: would ${WOULD[req.action.type] ?? req.action.type} (${req.action.label}). No write tool is wired in, so nothing changed.`,
       detail: { actionType: req.action.type, regenerate: req.action.regenerate ?? null },
     };
   }

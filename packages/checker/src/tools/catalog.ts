@@ -1,6 +1,6 @@
 // Every tool in the system: what it does, read or write, and the one agent
 // allowed to use it. The report's tools table is generated from this list
-// (docs/fp4/part2-tools-precedents.md), and tools.test.ts checks the
+// (docs/fp4/tools-and-precedents.md), and tools.test.ts checks the
 // permission boundary against it: write tools belong to the Action agent
 // only, and their implementations live in apps/server, which nothing in this
 // package (where every agent that reads case content lives) can import.

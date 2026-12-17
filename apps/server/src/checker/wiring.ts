@@ -5,7 +5,7 @@
 //   CHECKER_MODEL      defaults to claude-opus-5-5
 //   FP2_DIR            folder with policy.md + corpus.jsonl (defaults to repo fp2/)
 //   CHECKER_MAX_CONCURRENT_RUNS  background runs at once (default 2)
-//   GEMINI_API_KEY     embeds precedents for search by meaning (Part 2); without
+//   GEMINI_API_KEY     embeds precedents for search by meaning; without
 //                      it decisions are still saved, and precedent search fails
 //                      safe (each case is decided without precedents)
 //   GEMINI_EMBEDDING_MODEL       defaults to gemini-embedding-2 (768 dimensions)

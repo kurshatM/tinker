@@ -34,15 +34,15 @@ export interface CheckerRouteDeps {
   model: string;
   policy: Policy;
   corpus: Corpus;
-  /** Part 1's run_case; defaults to evaluateCase with `llm` and `policy`. */
+  /** run_case; defaults to evaluateCase with `llm` and `policy`. */
   runCase?: RunCase;
-  /** Part 2's write tool; defaults to StubActionExecutor. */
+  /** The write tool; defaults to StubActionExecutor. */
   executor?: IActionExecutor;
-  /** Part 2's precedent store; defaults to ReviewDecisionPrecedentStore over `store`. */
+  /** The precedent store; defaults to ReviewDecisionPrecedentStore over `store`. */
   precedents?: IPrecedentStore;
-  /** Part 2's hook on every saved decision (e.g. to embed it). */
+  /** Hook on every saved decision (e.g. to embed it). */
   onDecisionSaved?: OnDecisionSaved;
-  /** Part 2's hook on every saved evaluation (saved as the checker's precedent row). */
+  /** Hook on every saved evaluation (saved as the checker's precedent row). */
   onEvaluationSaved?: OnEvaluationSaved;
   /** Background runs at once; default 2 (CHECKER_MAX_CONCURRENT_RUNS). */
   maxConcurrentRuns?: number;

@@ -1,5 +1,5 @@
 // Builds the reviewer services from the checker deps, filling in the
-// defaults (and stubs) for whatever Part 1 and Part 2 haven't supplied yet.
+// defaults (and stubs) for whatever the caller doesn't supply (tests).
 
 import { run_case } from "@tinker/checker";
 import type { CheckerRouteDeps } from "../routes/checker.js";

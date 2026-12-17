@@ -158,7 +158,7 @@ pnpm --filter @tinker/checker corpus -- --llm=none   # deterministic corpus run,
 None of these call a model. The live corpus runner sends nothing without `--max-calls=N`
 (`FP3_RUNNING.md` §7).
 
-## Evaluation (Part 4)
+## Evaluation
 
 > **Saved results are stale.** The current checker evaluates T1–T4, but the saved evaluation below
 > predates that expansion and scored T1/T3 cases as unsupported. These results describe the prior

@@ -1,4 +1,4 @@
-// FP4 reviewer API (Part 3): queue, background runs, reviewer decisions and
+// FP4 reviewer API: queue, background runs, reviewer decisions and
 // the action run after approval. Type-only, like api.ts, so the extension can
 // `import type` it. The routes are described in docs/fp4/api-contract.md.
 
@@ -65,7 +65,7 @@ export interface Execution {
   caseId: string;
   actionType: ActionType;
   status: ExecutionStatus;
-  /** Which write tool ran it: "stub" until Part 2's tool is wired in. */
+  /** Which write tool ran it: "live" in production, "stub" in tests. */
   tool: string;
   summary: string | null;
   error: string | null;
@@ -80,7 +80,7 @@ export interface PrecedentView {
   rules: string[];
   similarity: number;
   note: string;
-  /** Part 2 store only: who decided ("reviewer" | "seed" | "checker"), why, and when. */
+  /** Embedding precedent store only: who decided ("reviewer" | "seed" | "checker"), why, and when. */
   decidedBy?: "reviewer" | "seed" | "checker";
   reason?: string;
   caseSummary?: string;

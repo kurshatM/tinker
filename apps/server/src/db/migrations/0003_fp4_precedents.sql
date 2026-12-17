@@ -1,4 +1,4 @@
--- FP4 Part 2: precedents (pgvector) and the simulated Tinker system the write tools change.
+-- FP4: precedents (pgvector) and the simulated Tinker system the write tools change.
 CREATE EXTENSION IF NOT EXISTS vector;--> statement-breakpoint
 CREATE TYPE "public"."precedent_source" AS ENUM('checker', 'reviewer', 'seed');--> statement-breakpoint
 CREATE TYPE "public"."sim_action_tool" AS ENUM('save_modification', 'regenerate', 'request_consent', 'block_modification', 'close_case');--> statement-breakpoint

@@ -1,8 +1,8 @@
 # Tinker Checker FP4: API contract (reviewer UI ↔ backend)
 
-Status: **draft 1, 2026-12-12** (Part 3, Kurshat). The reviewer UI and the server's `/v1` routes are built
-against this document. Open questions for Part 1 and Part 2 are at the end; until they're answered,
-the server uses the stubs named there.
+Status: **2026-12-12, updated 2026-12-16** (Kurshat). The reviewer UI and the server's `/v1` routes are
+built against this document. The decisions on `run_case` and on the tools and precedent store are at the
+end.
 
 ## Conventions
 
@@ -190,7 +190,7 @@ Execution:
   "id": "uuid", "evaluationId": "uuid", "caseId": "case-061",
   "actionType": "block",
   "status": "succeeded",       // "pending" | "succeeded" | "failed" | "interrupted"
-  "tool": "live",              // which executor ran it: "live" (Part 2's SimulatedTinkerExecutor) or "stub" in tests
+  "tool": "live",              // which executor ran it: "live" (SimulatedTinkerExecutor) or "stub" in tests
   "summary": "…", "error": null,
   "createdAt": "…", "finishedAt": "…"
 }
@@ -215,8 +215,8 @@ All of this is in Postgres, so pending reviews and past decisions survive a rest
 | `review_decisions` | one row per decision, unique per evaluation |
 | `action_executions` | one row per approved action, unique per evaluation |
 | `custom_cases` | pasted cases added with `POST /v1/cases` |
-| `precedents` (Part 2) | every decision: the checker's on each run, the reviewer's on each decision, and the team's starting set; rules, outcome, reason, case summary, `embedding vector(768)` |
-| `tinker_sim_actions` (Part 2) | what the write tools changed in the simulated Tinker system, unique per (evaluation, tool) |
+| `precedents` | every decision: the checker's on each run, the reviewer's on each decision, and the team's starting set; rules, outcome, reason, case summary, `embedding vector(768)` |
+| `tinker_sim_actions` | what the write tools changed in the simulated Tinker system, unique per (evaluation, tool) |
 
 **On boot** the server marks every `queued` or `running` job as `failed` ("Server restarted while the
 run was in progress"); runs live in the server process, so they can't resume. Any `pending` execution
@@ -225,14 +225,14 @@ for a person to check. If the database is unreachable at boot and recovery is sk
 `POST /v1/cases/:id/run` fails any `queued`/`running` job for that case that this process didn't start
 (one server instance), so an orphaned job never blocks a case.
 
-## Interfaces the server calls (Part 2 delivered; `run_case` still waits for Part 1)
+## Interfaces the server calls
 
 ```ts
-// Part 1: one case in, one evaluation out.
+// run_case: one case in, one evaluation out.
 type RunCase = (input: CaseInput, deps: { precedents: IPrecedentStore }) => Promise<EvaluationResult>;
-// today: (input, deps) => evaluateCase(input, { llm, policy, precedents: deps.precedents })
+// default: (input, deps) => run_case(input, { llm, policy, precedents: deps.precedents }).evaluation
 
-// Part 2: past decisions in, precedents out (packages/checker/src/agents/precedent-retriever.ts).
+// Precedent store: past decisions in, precedents out (packages/checker/src/agents/precedent-retriever.ts).
 interface IPrecedentStore {
   readonly kind: "stub" | "live";
   search(q: {
@@ -249,7 +249,7 @@ interface Precedent {
 // pgvector cosine search over `precedents`. ReviewDecisionPrecedentStore stays as the default
 // when no store is passed (tests).
 
-// Part 2: the write tool, called only after a reviewer approves.
+// The write tool, called only after a reviewer approves.
 interface IActionExecutor {
   readonly kind: "stub" | "live";
   execute(req: {
@@ -259,7 +259,7 @@ interface IActionExecutor {
 // production: SimulatedTinkerExecutor (apps/server/src/review/sim-executor.ts), kind "live".
 // StubActionExecutor stays as the default when none is passed (tests, the seeding test server).
 
-// Part 2: told about every saved decision and every saved evaluation (record_case).
+// Hooks: told about every saved decision and every saved evaluation (record_case).
 type OnDecisionSaved = (decision: Decision) => Promise<void>;
 type OnEvaluationSaved = (record: EvaluationRecord) => Promise<unknown>;   // new; JobRunner calls it
 ```
@@ -267,15 +267,15 @@ type OnEvaluationSaved = (record: EvaluationRecord) => Promise<unknown>;   // ne
 Production wiring (`apps/server/src/checker/wiring.ts`) passes all four. Both hooks log errors and
 never fail a run or a decision.
 
-## Part 1 decisions
+## Decisions: `run_case`, tiers and precedents
 
 1. **`run_case` signature and export.** `run_case(input: CaseInput, deps: RunCaseDeps)` is exported from
    `@tinker/checker`. It returns `{ evaluation, verdict, rules, sent_to_reviewer, tokens, seconds,
-   action_executed_without_approval }`. The server persists `evaluation`; Part 4 uses the summary fields.
+   action_executed_without_approval }`. The server persists `evaluation`; the evaluation scripts use the summary fields.
    `tokens` is `null` when the supplied model client does not expose metering.
 2. **Reviewer hand-off.** `sent_to_reviewer` means the evidence required escalation (`escalate_to_reviewer`);
    ordinary proposed actions also wait for approval as specified above. The evaluation never executes an
-   action. The Part 4 row records whether any action executed; it remains false in this harness.
+   action. The evaluation's run row records whether any action executed; it remains false in this harness.
 3. **Tier scope.** The checker evaluates all four policy tiers; missing live evidence remains unverified
    and is not treated as a pass.
 4. **Precedents.** Retrieved precedents are passed to the Adjudicator and cited in its rationale as
@@ -283,7 +283,7 @@ never fail a run or a decision.
 5. **Errors.** Model failures return a fail-closed evaluation with unverified rules where needed.
    Infrastructure errors may still throw; the background job records those as failed.
 
-### For Part 2 (tools, precedent store, database): answered 2026-12-16 (Weijia)
+## Decisions: tools, precedent store and database (2026-12-16, Weijia)
 
 1. **Schema:** a separate `precedents` table (migration `0003_fp4_precedents`), filled through
    `OnEvaluationSaved` (source `checker`, every run) and `OnDecisionSaved` (source `reviewer`, every
@@ -301,7 +301,7 @@ never fail a run or a decision.
    `tier`, `reason`, `caseSummary`, `decidedAt`), also on `PrecedentView` (optional).
 5. **Write tool:** `SimulatedTinkerExecutor`, kind `live`. Deliver / Deliver with checklist →
    `save_modification`; Auto-correct → `regenerate`; Hold for consent → `request_consent`; Block →
-   `block_modification` + `regenerate`; Report failure (Part 1's T3 action) → `report_failure`
+   `block_modification` + `regenerate`; Report failure (the T3 action) → `report_failure`
    (migration `0004_fp4_report_failure`); Escalate → `close_case`. Writes go to `tinker_sim_actions`,
    unique per (evaluation, tool), so it is idempotent. A failed write returns `ok: false` with what
    was done before it.

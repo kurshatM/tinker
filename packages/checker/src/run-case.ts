@@ -19,7 +19,7 @@ export interface RunCaseResult {
   action_executed_without_approval: false;
 }
 
-/** Evaluates one case and returns the shared summary used by the server and Part 4. */
+/** Evaluates one case and returns the shared summary used by the server and the evaluation. */
 export async function run_case(input: CaseInput, deps: RunCaseDeps): Promise<RunCaseResult> {
   const tokensBefore = deps.tokenCount?.() ?? 0;
   const evaluation = await evaluateCase(input, deps);

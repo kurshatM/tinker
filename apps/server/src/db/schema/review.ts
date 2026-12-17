@@ -1,4 +1,4 @@
-// FP4 reviewer tables (Part 3). With case_evaluations they hold everything
+// FP4 reviewer tables. With case_evaluations they hold everything
 // the reviewer page shows, so pending reviews and past decisions survive a
 // restart. See docs/fp4/api-contract.md.
 //   run_jobs           one row per run request (background evaluation)

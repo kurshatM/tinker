@@ -1,4 +1,4 @@
-// Part 2 end to end through the reviewer routes, with the production wiring's
+// Precedents and the write tool end to end through the reviewer routes, with the production wiring's
 // pieces over memory (no database, network or key): every run is saved as a
 // decision, a reviewer's rejection is retrieved by a later similar case and
 // handed to the Adjudicator, approval runs the live write tool once, and all of
@@ -16,7 +16,7 @@ import { passingModel, setup } from "../test-support.js";
 const policy = loadPolicy();
 const quiet = { warn: () => {}, error: () => {} };
 
-function part2(
+function wiring(
   store = new InMemoryReviewStore(),
   repo = new InMemoryPrecedentRepo(),
   sim = new InMemorySimActionRepo(),
@@ -58,9 +58,9 @@ type Req = (p: string, i?: RequestInit) => Response | Promise<Response>;
 const detail = async (req: Req, id: string) =>
   (await (await req(`/v1/cases/${id}`)).json()) as CaseDetailResponse;
 
-describe("Part 2 through the reviewer routes", () => {
+describe("precedents and the write tool through the reviewer routes", () => {
   it("rejection → saved as a precedent → a similar case retrieves it and the Adjudicator flags it; approval runs the write tool once", async () => {
-    const p = part2();
+    const p = wiring();
     const { req, json, runAndWait } = await setup(p.opts);
     const add = async (c: Record<string, unknown>) =>
       ((await (await req("/v1/cases", json({ case: c }))).json()) as { id: string }).id;
@@ -129,13 +129,13 @@ describe("Part 2 through the reviewer routes", () => {
   });
 
   it("decisions and pending reviews survive a restart", async () => {
-    const p = part2();
+    const p = wiring();
     const a = await setup(p.opts);
     const id = ((await (await a.req("/v1/cases", a.json({ case: CASE }))).json()) as { id: string })
       .id;
     await a.runAndWait(id);
     // Restart: new app and services over the same database.
-    const again = part2(p.store, p.repo, p.sim);
+    const again = wiring(p.store, p.repo, p.sim);
     const b = await setup(again.opts);
     expect((await detail(b.req, id)).case.status).toBe("awaiting_review");
     const found = await again.precedents.search({ site: null, ruleIds: [], request: CASE.request });

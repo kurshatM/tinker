@@ -1,9 +1,9 @@
-// Part 2's Postgres pieces against a real database with pgvector: the 0003
+// The precedent and write-tool stores against a real database with pgvector: the 0003
 // migration, nearest-neighbour search, idempotent writes, backfill, and the
 // precedent service and write tool end to end. Skipped unless
 // TEST_DATABASE_URL is set. Point it at a THROWAWAY database only: it applies
 // the migrations and deletes every row in the checker tables.
-//   TEST_DATABASE_URL=postgres://localhost/tinker_part2_test pnpm --filter @tinker/server test
+//   TEST_DATABASE_URL=postgres://localhost/tinker_precedents_test pnpm --filter @tinker/server test
 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ import { DrizzleSimActionRepo, SimulatedTinkerExecutor } from "./sim-executor.js
 
 const url = process.env.TEST_DATABASE_URL;
 
-describe.skipIf(!url)("Part 2 on Postgres + pgvector", () => {
+describe.skipIf(!url)("Precedents and write tools on Postgres + pgvector", () => {
   const pool = new Pool({ connectionString: url });
   const db = drizzle(pool, { schema });
   const store = new DrizzleReviewStore(db);

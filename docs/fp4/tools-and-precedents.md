@@ -1,9 +1,9 @@
-# FP4 Part 2: tools, precedents and persistence
+# FP4: tools, precedents and persistence
 
-Owner: Weijia. Branch `part2-tools-precedents` (from `fp4` @ 7a8b989). This file has the report material
-for Part 2 (architecture diagram, tools table) and what the other parts need to know.
+The tools, the precedent store and their persistence: an architecture diagram, the tools table, the
+database schema and setup.
 
-## What Part 2 adds
+## What it adds
 
 - **Precedent search by meaning.** Every decision is saved to the `precedents` table:
   - the checker's verdict on each run (source `checker`);
@@ -26,9 +26,9 @@ for Part 2 (architecture diagram, tools table) and what the other parts need to 
     R4.1/R4.3 stay unverified if the model fails too.
   - A failed write is reported to the reviewer and never retried.
   - A decision whose embedding failed is kept, and embedded at the next boot.
-- **Persistence.** Precedents and simulated actions are in Postgres alongside Part 3's tables, so
+- **Persistence.** Precedents and simulated actions are in Postgres alongside the reviewer tables, so
   past decisions and pending reviews survive a restart.
-- **For Part 4.** The evaluation's in-memory store runs the same embedding search over the starting
+- **For the evaluation.** The evaluation's in-memory store runs the same embedding search over the starting
   precedents, which carry precomputed embeddings.
 
 ## Architecture diagram
@@ -138,34 +138,10 @@ includes page text, so planted instructions can't reach a precedent or a query.
    (one Gemini batch call):
    `pnpm --filter @tinker/checker exec tsx scripts/build-starting-precedents.ts --write --embed`
 3. Test against a throwaway Postgres with pgvector (Postgres.app includes it):
-   `createdb tinker_part2_test && TEST_DATABASE_URL=postgres://localhost/tinker_part2_test pnpm --filter @tinker/server exec vitest run --no-file-parallelism`
+   `createdb tinker_precedents_test && TEST_DATABASE_URL=postgres://localhost/tinker_precedents_test pnpm --filter @tinker/server exec vitest run --no-file-parallelism`
 
 Starting precedents are picked by a fixed rule, so the choice can't be tuned on golden results.
 `scripts/build-starting-precedents.ts` takes corpus cases not in golden.csv, in id order: for each
 rule, the first case whose label cites it, plus the first three "none" cases. That gives 17
 precedents covering 14 rules; no non-golden case cites R4.5. The team decision is the case's corpus
 label. The run script refuses to start if a golden case is among them.
-
-## For the other parts
-
-- **Part 1.** Precedents now reach the Adjudicator (`adjudicate({ …, precedents })`). The rule
-  outcome still comes from the findings: the Adjudicator lists the precedents and calls out a
-  differing human decision, but a precedent does not change the verdict. How it should (for example,
-  escalate when a similar reviewer override disagrees) is your call (api-contract open question 4).
-  Search now runs before every decision, clean cases included, and a store that throws never stops
-  the run.
-- **Part 3.**
-  - Production wiring passes the four Part 2 deps.
-  - The case-detail `precedents` now carry `decidedBy`, `reason` and `decidedAt` (optional fields
-    on `PrecedentView`).
-  - Execution rows say `tool: "live"`.
-  - The cleanup SQL in `part3-log.md` step 4 is updated (both new tables, then restart to re-seed).
-  - The seeding test server keeps the stub executor, because it passes its own deps.
-  - A Render deploy needs `GEMINI_API_KEY`.
-- **Part 4.**
-  - Checker runs need `GEMINI_API_KEY`; `--no-embeddings` exists for smoke tests only.
-  - A one-call embedding check runs before any model call.
-  - A failed precedent search is saved in the run's `llm_failures`.
-  - The starting precedents moved to `packages/checker/src/precedents/starting-precedents.json`.
-  - The saved results predate all of this, so the checker (and, per the brief, the baseline) must be
-    run again before the final tables.

@@ -1,5 +1,5 @@
 // Interim precedent store over saved reviewer decisions (review_decisions).
-// Implements the pipeline's IPrecedentStore, so Part 2's embedding search can
+// Implements the pipeline's IPrecedentStore, so the embedding search (precedent-service.ts) can
 // replace it without other changes. Ranking until then: shared rule ids,
 // shared request words and the same site.
 
