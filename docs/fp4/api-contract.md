@@ -301,7 +301,8 @@ never fail a run or a decision.
    `tier`, `reason`, `caseSummary`, `decidedAt`), also on `PrecedentView` (optional).
 5. **Write tool:** `SimulatedTinkerExecutor`, kind `live`. Deliver / Deliver with checklist →
    `save_modification`; Auto-correct → `regenerate`; Hold for consent → `request_consent`; Block →
-   `block_modification` + `regenerate`; Escalate → `close_case`. Writes go to `tinker_sim_actions`,
+   `block_modification` + `regenerate`; Report failure (Part 1's T3 action) → `report_failure`
+   (migration `0004_fp4_report_failure`); Escalate → `close_case`. Writes go to `tinker_sim_actions`,
    unique per (evaluation, tool), so it is idempotent. A failed write returns `ok: false` with what
    was done before it.
 6. **Migrations:** `0003_fp4_precedents`, after `0002_fp4_review`. Its tables reference

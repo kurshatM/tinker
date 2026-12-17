@@ -6,7 +6,8 @@
 //                       (pgvector) for search by meaning.
 //   tinker_sim_actions  the simulated Tinker system the write tools change:
 //                       saved modifications (browser.storage.local), generator
-//                       requests, consent prompts, blocks, closed cases.
+//                       requests, consent prompts, blocks, failure reports,
+//                       closed cases.
 
 import type { ActionType, TierId, VerdictKind } from "@tinker/checker/api";
 import { sql } from "drizzle-orm";
@@ -63,6 +64,7 @@ export const simActionTool = pgEnum("sim_action_tool", [
   "request_consent",
   "block_modification",
   "close_case",
+  "report_failure",
 ]);
 
 export const tinkerSimActions = pgTable(

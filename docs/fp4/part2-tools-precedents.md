@@ -18,7 +18,7 @@ for Part 2 (architecture diagram, tools table) and what the other parts need to 
   case that a human decided differently.
 - **The write tool.** `SimulatedTinkerExecutor` carries out an approved action in a simulated Tinker
   system (`tinker_sim_actions`): save the modification, queue a regenerate request, open a consent
-  prompt, block, or close the case. It runs only after a reviewer approves, once per evaluation.
+  prompt, block, report a failure, or close the case. It runs only after a reviewer approves, once per evaluation.
 - **Safe failure.**
   - A precedent search that fails (no key, API down, database down) is recorded as evidence, and the
     case is decided without precedents.
@@ -100,7 +100,8 @@ Generated from `packages/checker/src/tools/catalog.ts`.
 | `request_consent` | Records a pending consent prompt naming the destination origins and data read, tied to the code hash. Hold for consent. | Write | Action agent | As save_modification. |
 | `block_modification` | Records that the modification is blocked and never injected. Block. | Write | Action agent | As save_modification. |
 | `close_case` | Records that a human reviewer handled the escalated case. Escalate to reviewer. | Write | Action agent | As save_modification. |
-| `record_case` | Saves the decision (rules, outcome, reason, short case description, embedding) to the precedent store: after every evaluation, and again with the reviewer's decision. | Write | Action agent | The decision row is kept without an embedding and embedded later; an embedding failure never blocks a run or a review. |
+| `report_failure` | Records that the modification failed and is not delivered, with the issue log for the user. Report failure (T3). | Write | Action agent | As save_modification. |
+| `record_case` | Saves the decision (rules, outcome, reason, short case description) to the precedent store: after every evaluation, and again with the reviewer's decision, which is also embedded for search. | Write | Action agent | The decision row is kept without an embedding and embedded later; an embedding failure never blocks a run or a review. |
 
 ## Database schema (migration `0003_fp4_precedents`)
 

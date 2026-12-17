@@ -167,12 +167,22 @@ export const TOOLS: readonly ToolSpec[] = [
     implementation: "apps/server/src/review/sim-executor.ts",
   },
   {
+    name: "report_failure",
+    access: "write",
+    kind: "write",
+    agent: "action",
+    description:
+      "Records that the modification failed and is not delivered, with the issue log for the user. Report failure (T3).",
+    onFailure: "As save_modification.",
+    implementation: "apps/server/src/review/sim-executor.ts",
+  },
+  {
     name: "record_case",
     access: "write",
     kind: "write",
     agent: "action",
     description:
-      "Saves the decision (rules, outcome, reason, short case description, embedding) to the precedent store: after every evaluation, and again with the reviewer's decision.",
+      "Saves the decision (rules, outcome, reason, short case description) to the precedent store: after every evaluation, and again with the reviewer's decision, which is also embedded for search.",
     onFailure:
       "The decision row is kept without an embedding and embedded later; an embedding failure never blocks a run or a review.",
     implementation: "apps/server/src/review/precedent-service.ts",

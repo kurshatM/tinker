@@ -1,0 +1,1 @@
+ALTER TYPE "public"."sim_action_tool" ADD VALUE 'report_failure';

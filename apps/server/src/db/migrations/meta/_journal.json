@@ -29,6 +29,13 @@
       "when": 1797460651284,
       "tag": "0003_fp4_precedents",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797472151497,
+      "tag": "0004_fp4_report_failure",
+      "breakpoints": true
     }
   ]
 }

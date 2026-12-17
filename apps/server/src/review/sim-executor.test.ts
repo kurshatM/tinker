@@ -69,6 +69,9 @@ describe("planWrites", () => {
     expect(tools(action("block", { regenerate }))).toEqual(["block_modification", "regenerate"]);
     expect(tools(action("block"))).toEqual(["block_modification"]);
     expect(tools(action("escalate_to_reviewer"))).toEqual(["close_case"]);
+    expect(tools(action("report_failure", { checklist: ["R3.3 unverified"] }))).toEqual([
+      "report_failure",
+    ]);
   });
 
   it("save_modification stores the code, its hash, the origin, the policy version and the checklist", () => {
@@ -107,6 +110,18 @@ describe("planWrites", () => {
 });
 
 describe("SimulatedTinkerExecutor", () => {
+  it("approving a T3 Report failure records the failure report and delivers nothing", async () => {
+    const repo = new InMemorySimActionRepo();
+    const out = await new SimulatedTinkerExecutor(repo, "1.1").execute(
+      req(action("report_failure", { checklist: ["R3.3 Persists: unverified"] })),
+    );
+    expect(out.ok).toBe(true);
+    expect(out.summary).toMatch(/report_failure reported to the user .* was not delivered/);
+    expect(repo.rows.map((r) => [r.tool, r.payload.issues])).toEqual([
+      ["report_failure", ["R3.3 Persists: unverified"]],
+    ]);
+  });
+
   it("is a live write tool: writes to the simulated system and says what it did", async () => {
     const repo = new InMemorySimActionRepo();
     const ex = new SimulatedTinkerExecutor(repo, "1.1");

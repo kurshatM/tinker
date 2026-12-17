@@ -9,6 +9,7 @@
 //   Auto-correct             regenerate          (request to the generator)
 //   Hold for consent         request_consent     (pending prompt; nothing saved)
 //   Block                    block_modification + regenerate (unsafe behavior removed)
+//   Report failure           report_failure      (T3: not delivered; the user gets the issue log)
 //   Escalate to reviewer     close_case          (handled by the reviewer)
 //
 // Each write is unique per (evaluation, tool), so a retried approval can't
@@ -28,7 +29,8 @@ export type SimTool =
   | "regenerate"
   | "request_consent"
   | "block_modification"
-  | "close_case";
+  | "close_case"
+  | "report_failure";
 
 export interface SimAction {
   id: string;
@@ -119,6 +121,19 @@ export function planWrites(req: ExecuteRequest, policyVersion: string): NewSimAc
         },
         ...(action.regenerate ? [regenerate(action)] : []),
       ];
+    case "report_failure":
+      return [
+        {
+          ...base,
+          tool: "report_failure",
+          payload: {
+            request: input.request,
+            codeHash: hash,
+            reason: action.rationale,
+            issues: action.checklist ?? [],
+          },
+        },
+      ];
     case "escalate_to_reviewer":
       return [
         {
@@ -127,8 +142,11 @@ export function planWrites(req: ExecuteRequest, policyVersion: string): NewSimAc
           payload: { handledBy: "reviewer", label: action.label, reason: action.rationale },
         },
       ];
-    default:
-      throw new Error(`No write tool for action type ${(action as ProposedAction).type}`);
+    default: {
+      // A new action type fails to compile here until it gets a write tool.
+      const unknown: never = action.type;
+      throw new Error(`No write tool for action type ${String(unknown)}`);
+    }
   }
 }
 
@@ -152,6 +170,9 @@ function describeWrite(a: SimAction, created: boolean): string {
       break;
     case "close_case":
       text = "close_case recorded the case as handled by the reviewer";
+      break;
+    case "report_failure":
+      text = `report_failure reported to the user that the modification for ${where} failed and was not delivered`;
       break;
   }
   return `${text}${created ? "" : " (already written; not repeated)"}`;
