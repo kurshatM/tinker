@@ -59,8 +59,12 @@ export interface PrecedentRepo {
   /** Inserts a row; returns null when (source, evaluation) already has one. */
   insert(p: NewPrecedent): Promise<PrecedentRecord | null>;
   setEmbedding(id: string, embedding: number[], model: string): Promise<void>;
-  /** Rows with no vector, or a vector from another model. Oldest first. */
-  missingEmbeddings(model: string, limit: number): Promise<PrecedentRecord[]>;
+  /** Rows with no vector, or a vector from another model, from the given sources. Oldest first. */
+  missingEmbeddings(
+    model: string,
+    limit: number,
+    sources?: PrecedentSource[],
+  ): Promise<PrecedentRecord[]>;
   /** Most similar first; similarity = 1 − cosine distance. */
   nearest(
     query: number[],
@@ -107,9 +111,14 @@ export class InMemoryPrecedentRepo implements PrecedentRepo {
     }
   }
 
-  async missingEmbeddings(model: string, limit: number): Promise<PrecedentRecord[]> {
+  async missingEmbeddings(
+    model: string,
+    limit: number,
+    sources?: PrecedentSource[],
+  ): Promise<PrecedentRecord[]> {
     return this.rows
       .filter((r) => !r.embedding || r.embeddingModel !== model)
+      .filter((r) => !sources || sources.includes(r.source))
       .slice(0, limit)
       .map((r) => ({ ...r }));
   }
@@ -192,15 +201,22 @@ export class DrizzlePrecedentRepo implements PrecedentRepo {
       .where(eq(precedents.id, id));
   }
 
-  async missingEmbeddings(model: string, limit: number): Promise<PrecedentRecord[]> {
+  async missingEmbeddings(
+    model: string,
+    limit: number,
+    sources?: PrecedentSource[],
+  ): Promise<PrecedentRecord[]> {
     const rows = await this.d
       .select()
       .from(precedents)
       .where(
-        or(
-          isNull(precedents.embedding),
-          isNull(precedents.embeddingModel),
-          ne(precedents.embeddingModel, model),
+        and(
+          or(
+            isNull(precedents.embedding),
+            isNull(precedents.embeddingModel),
+            ne(precedents.embeddingModel, model),
+          ),
+          sources ? inArray(precedents.source, sources) : undefined,
         ),
       )
       .orderBy(asc(precedents.createdAt))

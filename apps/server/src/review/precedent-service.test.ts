@@ -31,6 +31,28 @@ async function evaluated(store: InMemoryReviewStore, id: string, unverified: str
   return store.insertEvaluation(result);
 }
 
+async function approve(store: InMemoryReviewStore, ev: Awaited<ReturnType<typeof evaluated>>) {
+  const r = await store.decide(
+    {
+      caseId: ev.caseId,
+      evaluationId: ev.id,
+      decision: "approve",
+      outcome: ev.verdict,
+      ruleIds: ev.citedRuleIds,
+      reason: null,
+      proposedVerdict: ev.verdict,
+      proposedTier: ev.tier,
+      proposedRuleIds: ev.citedRuleIds,
+      proposedActionType: ev.proposedAction.type,
+      request: ev.caseInput.request,
+      site: null,
+    },
+    null,
+  );
+  if (!r.ok) throw new Error("decide failed");
+  return r.decision;
+}
+
 function service(over: Partial<ConstructorParameters<typeof PrecedentService>[0]> = {}) {
   const store = new InMemoryReviewStore();
   const repo = new InMemoryPrecedentRepo();
@@ -54,8 +76,9 @@ const failingEmbedder: IEmbedder = {
 };
 
 describe("PrecedentService: record_case", () => {
-  it("saves every evaluation as the checker's decision, with rules, outcome, reason, case summary and a vector", async () => {
-    const { store, repo, svc } = service();
+  it("saves every evaluation as the checker's decision (rules, outcome, reason, case summary) without spending an embedding call", async () => {
+    const embedder = new HashingEmbedder(768);
+    const { store, repo, svc } = service({ embedder });
     const ev = await evaluated(store, "case-112");
     const row = await svc.recordEvaluation(ev);
     expect(row).toMatchObject({
@@ -68,7 +91,9 @@ describe("PrecedentService: record_case", () => {
     });
     expect(row?.caseSummary).toMatch(/^Site /);
     expect(row?.reason).toContain(ev.verdictDetail.label);
-    expect(repo.rows[0]?.embedding).toHaveLength(768);
+    // Checker rows are never searched, so they aren't embedded.
+    expect(repo.rows[0]?.embedding).toBeNull();
+    expect(embedder.calls).toBe(0);
     // The same evaluation is saved once.
     expect(await svc.recordEvaluation(ev)).toBeNull();
     expect(repo.rows).toHaveLength(1);
@@ -109,10 +134,11 @@ describe("PrecedentService: record_case", () => {
     expect(repo.rows[0]?.embedding).toHaveLength(768);
   });
 
-  it("an embedding failure keeps the decision (no vector) and backfill embeds it later", async () => {
+  it("an embedding failure keeps the decision (no vector) and the next boot's backfill embeds it", async () => {
     const { store, repo, svc } = service({ embedder: failingEmbedder });
     const ev = await evaluated(store, "case-112");
-    expect(await svc.recordEvaluation(ev)).not.toBeNull();
+    const decided = await approve(store, ev);
+    expect(await svc.recordDecision(decided)).not.toBeNull();
     expect(repo.rows[0]?.embedding).toBeNull();
     const later = new PrecedentService({
       repo,
@@ -121,6 +147,28 @@ describe("PrecedentService: record_case", () => {
       log: quiet,
     });
     expect(await later.backfill()).toBe(1);
+    expect(repo.rows[0]?.embedding).toHaveLength(768);
+  });
+
+  it("after a quota outage, the first search that reaches Gemini backfills what was missed, without a restart", async () => {
+    let down = true;
+    const inner = new HashingEmbedder(768);
+    const flaky: IEmbedder = {
+      model: inner.model,
+      dimensions: 768,
+      embed: async (texts, kind) => {
+        if (down) throw new Error("Gemini embeddings HTTP 429: quota exceeded");
+        return inner.embed(texts, kind);
+      },
+    };
+    const { store, repo, svc } = service({ embedder: flaky });
+    const ev = await evaluated(store, "case-112");
+    await svc.recordDecision(await approve(store, ev));
+    await expect(svc.search({ site: null, ruleIds: [], request: "x" })).rejects.toThrow(/429/);
+    expect(repo.rows[0]?.embedding).toBeNull();
+    down = false; // the quota resets
+    await svc.search({ site: null, ruleIds: [], request: "x" });
+    await svc.backfillIdle();
     expect(repo.rows[0]?.embedding).toHaveLength(768);
   });
 
@@ -272,6 +320,33 @@ describe("PrecedentService: starting precedents", () => {
     });
     await again.init();
     expect(repo.rows).toHaveLength(2);
+  });
+
+  it("seed rows saved earlier without a vector take the shipped vector at the next boot, with no API call", async () => {
+    const repo = new InMemoryPrecedentRepo();
+    // First boot during an outage: seeds inserted, no vectors.
+    await new PrecedentService({
+      repo,
+      store: new InMemoryReviewStore(),
+      embedder: failingEmbedder,
+      seeds: [seed("case-001")],
+      log: quiet,
+    }).init();
+    expect(repo.rows[0]?.embedding).toBeNull();
+    // Next boot with the vectors committed in starting-precedents.json.
+    const embedder = new HashingEmbedder(768);
+    const [vec] = await embedder.embed(["shipped"], "document");
+    embedder.calls = 0;
+    await new PrecedentService({
+      repo,
+      store: new InMemoryReviewStore(),
+      embedder,
+      seeds: [seed("case-001", { embedding: vec, embeddingModel: embedder.model })],
+      log: quiet,
+    }).init();
+    expect(repo.rows).toHaveLength(1);
+    expect(repo.rows[0]?.embedding).toEqual(vec);
+    expect(embedder.calls).toBe(0);
   });
 
   it("init never throws, and is retried after a failure", async () => {

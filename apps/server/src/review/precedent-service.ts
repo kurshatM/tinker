@@ -13,12 +13,20 @@
 //                     rules and reason. An override (rejection) becomes the
 //                     precedent later similar cases retrieve.
 //   init              once per process: inserts missing starting precedents
-//                     and embeds rows saved without a vector.
+//                     (with their precomputed vectors, which also fill seed
+//                     rows saved earlier without one) and embeds rows saved
+//                     without a vector.
 //
-// Rows are inserted before they are embedded, so an embedding failure never
-// loses a decision; init() embeds them later. search() throws when it can't
-// embed (no key, API down): the pipeline records that and decides the case
-// without precedents.
+// Gemini calls are kept to what search needs: one per search (the query) and
+// one per reviewer decision. Checker rows aren't searched, so they aren't
+// embedded (backfill embeds them if `sources` ever includes them), and the
+// starting precedents ship with their vectors.
+//
+// Rows are inserted before they are embedded, so an embedding failure (quota,
+// outage) never loses a decision. The missed rows are embedded at the next
+// boot, or by a background backfill after the next search that reaches Gemini.
+// search() throws when it can't embed: the pipeline records that and decides
+// the case without precedents.
 
 import {
   type EvaluationRecord,
@@ -91,6 +99,9 @@ export class PrecedentService implements IPrecedentStore {
   private readonly sources: PrecedentSource[];
   private readonly log: Pick<Console, "warn" | "error">;
   private initPromise: Promise<void> | null = null;
+  /** Set when an embedding failed, so a later successful search backfills. */
+  private pendingBackfill = false;
+  private backfillRun: Promise<void> | null = null;
 
   constructor(o: PrecedentServiceOptions) {
     this.repo = o.repo;
@@ -132,6 +143,8 @@ export class PrecedentService implements IPrecedentStore {
     }
     await this.init();
     const [query] = await this.embedder.embed([queryText(q)], "query");
+    // Gemini answered, so rows it missed earlier can be embedded now.
+    this.scheduleBackfill();
     const found = await this.repo.nearest(query as number[], {
       model: this.embedder.model,
       topK: this.topK,
@@ -221,8 +234,27 @@ export class PrecedentService implements IPrecedentStore {
       this.log.error(`[precedents] could not save the ${p.source} decision for ${p.caseId}:`, err);
       return null;
     }
-    if (row) await this.embedRows([row]);
+    // Only searchable rows are embedded now; the rest never use the quota.
+    if (row && this.sources.includes(row.source)) await this.embedRows([row]);
     return row;
+  }
+
+  /** Starts one background backfill when an earlier embedding failed. */
+  private scheduleBackfill(): void {
+    if (!this.pendingBackfill || this.backfillRun) return;
+    this.backfillRun = this.backfill()
+      .then(() => undefined)
+      .catch((err) => {
+        this.log.warn(`[precedents] backfill failed: ${(err as Error).message}`);
+      })
+      .finally(() => {
+        this.backfillRun = null;
+      });
+  }
+
+  /** Resolves when a background backfill started by search has finished (tests). */
+  async backfillIdle(): Promise<void> {
+    await this.backfillRun;
   }
 
   // ─── seeding and embeddings ──────────────────────────────────────────────
@@ -246,17 +278,26 @@ export class PrecedentService implements IPrecedentStore {
         site: s.site,
         actionType: null,
       });
-      const e = this.embedder;
-      if (
-        row &&
-        e &&
-        s.embedding &&
-        s.embeddingModel === e.model &&
-        s.embedding.length === e.dimensions
-      ) {
-        await this.repo.setEmbedding(row.id, s.embedding, e.model);
-      }
+      const vector = this.precomputed(s);
+      if (row && vector) await this.repo.setEmbedding(row.id, vector, this.embedder?.model ?? "");
     }
+    // Seed rows saved earlier without a vector (e.g. during a quota outage)
+    // take the shipped vector: no API call.
+    if (!this.embedder) return;
+    const missing = await this.repo.missingEmbeddings(this.embedder.model, 500, ["seed"]);
+    for (const row of missing) {
+      const s = this.seeds.find((x) => x.caseId === row.caseId);
+      const vector = s ? this.precomputed(s) : null;
+      if (vector) await this.repo.setEmbedding(row.id, vector, this.embedder.model);
+    }
+  }
+
+  /** A seed's shipped vector, when it comes from the current embedder. */
+  private precomputed(s: StartingPrecedent): number[] | null {
+    const e = this.embedder;
+    return e && s.embedding && s.embeddingModel === e.model && s.embedding.length === e.dimensions
+      ? s.embedding
+      : null;
   }
 
   /** Embeds rows saved without a vector (or with another model's). */
@@ -267,8 +308,12 @@ export class PrecedentService implements IPrecedentStore {
       const rows = await this.repo.missingEmbeddings(
         this.embedder.model,
         Math.min(BACKFILL_BATCH, limit - done),
+        this.sources,
       );
-      if (!rows.length) break;
+      if (!rows.length) {
+        this.pendingBackfill = false;
+        break;
+      }
       const ok = await this.embedRows(rows);
       done += rows.length;
       if (!ok) break;
@@ -300,6 +345,7 @@ export class PrecedentService implements IPrecedentStore {
       }
       return true;
     } catch (err) {
+      this.pendingBackfill = true;
       this.log.warn(
         `[precedents] embedding ${rows.length} decision(s) failed (${(err as Error).message}); saved without a vector, embedded later`,
       );
