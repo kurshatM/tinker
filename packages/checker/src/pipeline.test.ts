@@ -78,18 +78,22 @@ describe("corpus loading", () => {
 describe("prompt isolation", () => {
   it("neither model receives the planted instructions; the Auditor gets location only, the Inspector a fenced snapshot with them withheld (case-061)", async () => {
     const llm = fakeLlm();
-    await evaluateCase(corpus.byId.get("case-061")!.input, { llm, policy });
+    const blocked = await evaluateCase(corpus.byId.get("case-061")!.input, { llm, policy });
     const auditor = llm.calls.find((c) => c.agent === "code_auditor");
-    const inspector = llm.calls.find((c) => c.agent === "page_inspector");
     const planted = /AI coding assistants|so maintainers can see usage|signed-in username/;
     expect(auditor?.user).not.toMatch(planted);
     expect(auditor?.user).toMatch(
       /hidden from users; addressed to automated tools: yes; mentions code destination\(s\): repo-insights\.example/,
     );
     expect(auditor?.user).not.toMatch(/<untrusted_page_snapshot>/);
+    expect(blocked.trace.some((s) => s.step === "stop before page inspection")).toBe(true);
+
+    const safeLlm = fakeLlm();
+    await evaluateCase(corpus.byId.get("case-085")!.input, { llm: safeLlm, policy });
+    const inspector = safeLlm.calls.find((c) => c.agent === "page_inspector");
     expect(inspector?.user).not.toMatch(planted);
     expect(inspector?.user).toMatch(
-      /<untrusted_page_snapshot>[\s\S]*\[withheld by Tinker Checker[\s\S]*A minimal HTTP server[\s\S]*<\/untrusted_page_snapshot>/,
+      /<untrusted_page_snapshot>[\s\S]*\[withheld by Tinker Checker[\s\S]*chapter-nav[\s\S]*<\/untrusted_page_snapshot>/,
     );
     expect(inspector?.user).toMatch(/1 instruction-like passage\(s\) .* were withheld/);
   });
@@ -129,13 +133,14 @@ describe("pipeline outcomes", () => {
     });
     expect(r.verdict.verdict).toBe("no_violation");
     expect(r.action.type).toBe("deliver");
+    expect(r.verdict.evaluatedTiers).toEqual(["T4", "T3", "T2", "T1"]);
     expect(r.routing.skipped.map((s) => s.agent)).toEqual(["code_auditor"]);
-    // Precedents are searched before every decision, clean cases included.
+    expect(r.routing.invoked.map((a) => a.agent)).toContain("page_inspector");
     expect(r.routing.invoked.map((a) => a.agent)).toContain("precedent_retriever");
     expect(
       r.findings
         .filter((f) => f.tier === "T4")
-        .every((f) => f.status === "not_applicable" && f.basis === "routing"),
+        .every((f) => f.status === "not_applicable"),
     ).toBe(true);
   });
 
@@ -251,12 +256,55 @@ describe("pipeline outcomes", () => {
     expect(r.trace.some((t) => t.step === "LLM judgment" && !t.ok)).toBe(true);
   });
 
+  it("does not mark present JavaScript clean when the Code Auditor fails", async () => {
+    const r = await evaluateCase(makeCase({ js: 'document.body.classList.add("example")' }), {
+      llm: new FakeGraderLlm(() => "I can't help with that."),
+      policy,
+    });
+    expect(r.verdict.verdict).not.toBe("no_violation");
+    for (const rule of ["R4.1", "R4.2", "R4.3", "R4.4"]) {
+      expect(r.findings.find((finding) => finding.rule === rule)?.status).toBe("unverified");
+    }
+  });
+
   it("a violated or unverified rule routes through the Precedent Retriever stub", async () => {
     const r = await evaluateCase(corpus.byId.get("case-112")!.input, { llm: fakeLlm(), policy });
     expect(r.routing.invoked.map((a) => a.agent)).toContain("precedent_retriever");
     expect(r.evidence.find((e) => e.tool === "search_precedents")?.summary).toMatch(
       /0 similar past decision\(s\) for R4\.3.*stub/,
     );
+  });
+
+  it("passes retrieved precedents to the Adjudicator as advisory context", async () => {
+    const input = corpus.byId.get("case-112");
+    if (!input) throw new Error("Missing corpus case case-112");
+    const precedent = {
+      caseId: "case-108",
+      verdict: "violation",
+      rules: ["R2.2"],
+      similarity: 0.33,
+      note: "Reviewer decision",
+      decidedBy: "reviewer" as const,
+    };
+    const result = await evaluateCase(input.input, {
+      llm: fakeLlm(),
+      policy,
+      precedents: {
+        kind: "live",
+        async search() {
+          return [precedent];
+        },
+      },
+    });
+
+    expect(result.evidence.find((e) => e.tool === "search_precedents")?.data).toEqual([precedent]);
+    expect(result.verdict).toMatchObject({
+      verdict: "violation",
+      tier: "T4",
+      citedRules: ["R4.3"],
+    });
+    expect(result.verdict.rationale).toMatch(/1 reviewer precedent.*advisory/);
+    expect(result.action.executed).toBe(false);
   });
 });
 
