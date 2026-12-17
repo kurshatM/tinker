@@ -12,6 +12,8 @@ export interface LlmJsonRequest<T> {
   system: string;
   /** Case-specific content. Untrusted page text must be fenced by the caller. */
   user: string;
+  /** Optional PNG evidence, ordered as described in `user`. */
+  images?: Array<{ label: string; data: string }>;
   /** Validates the parsed JSON; T is the schema's output type (defaults applied). */
   schema: z.ZodType<T, z.ZodTypeDef, unknown>;
   maxTokens?: number;

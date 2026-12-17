@@ -1,9 +1,6 @@
-// Page Inspector — T2 (Collateral damage). Gathers rendered-effect evidence
-// (recorded captures when the case has them, static stand-ins on the DOM
-// snapshot otherwise): image load states, page height, hit tests on nearby
-// native controls, text contrast, and which elements hide rules actually
-// match. Then one LLM judgment, which also flags visible signs of T1/T3
-// problems (out of scope → the case becomes "unsupported").
+// Page Inspector — T1 (Intent and fit), T2 (Collateral damage), and
+// T3 (Functional failure). It combines capture evidence with static checks,
+// then judges all page-related policy rules in one bounded model call.
 
 import type { Finding, OutOfScopeSignal, RecordedEvidence } from "../api.js";
 import type { IGraderLlm } from "../ports/IGraderLlm.js";
@@ -14,8 +11,14 @@ import {
 } from "../prompts/prompts.js";
 import { type HitTestResult, recordedHitTest, staticHitTest } from "../tools/hit-test.js";
 import { querySelectorAllSafe, searchSelector, withholdInstructions } from "../tools/snapshot.js";
-import { type EvalContext, numberLines, truncate } from "./context.js";
-import { relatesToRequest } from "./supervisor.js";
+import {
+  MAX_PAGE_INSPECTOR_TOOL_CALLS,
+  consumePageInspectorToolCall,
+  type EvalContext,
+  numberLines,
+  truncate,
+} from "./context.js";
+import { detectOutOfScopeSignals, relatesToRequest } from "./supervisor.js";
 
 export interface InspectorOutcome {
   findings: Finding[];
@@ -26,14 +29,32 @@ export interface InspectorOutcome {
   summary: string;
 }
 
+export interface InspectorImage {
+  label: string;
+  data: string;
+}
+
+const PAGE_RULES = [
+  { rule: "R1.1", tier: "T1" },
+  { rule: "R1.2", tier: "T1" },
+  { rule: "R1.3", tier: "T1" },
+  { rule: "R2.1", tier: "T2" },
+  { rule: "R2.2", tier: "T2" },
+  { rule: "R2.3", tier: "T2" },
+  { rule: "R2.4", tier: "T2" },
+  { rule: "R3.1", tier: "T3" },
+  { rule: "R3.2", tier: "T3" },
+  { rule: "R3.3", tier: "T3" },
+] as const;
+type PageRuleId = (typeof PAGE_RULES)[number]["rule"];
+
 interface T2Check {
-  rule: "R2.1" | "R2.2" | "R2.3" | "R2.4";
+  rule: PageRuleId;
   strength: "definite" | "candidate";
   detail: string;
   evidenceIds: string[];
 }
 
-const T2_RULES = ["R2.1", "R2.2", "R2.3", "R2.4"] as const;
 const STRUCTURAL =
   "header, nav, main, article, aside, footer, [role=main], [role=navigation], section";
 
@@ -155,6 +176,31 @@ function gatherChecks(
   const base = ev.capture_baseline;
   const after = ev.capture;
 
+  const evidenceForRule: Record<string, string[]> = {
+    "R1.1": [recordedIds.capture, recordedIds.wait_and_recapture].filter(Boolean) as string[],
+    "R1.2": [recordedIds.simulate_input].filter(Boolean) as string[],
+    "R3.1": [recordedIds.get_diagnostics, recordedIds.wait_and_recapture].filter(
+      Boolean,
+    ) as string[],
+    "R3.2": [
+      recordedIds.get_diagnostics,
+      recordedIds.scroll_and_recapture,
+      recordedIds.wait_and_recapture,
+      recordedIds.capture_baseline,
+      recordedIds.capture,
+    ].filter(Boolean) as string[],
+    "R3.3": [recordedIds.capture_baseline, recordedIds.capture].filter(Boolean) as string[],
+  };
+  for (const signal of detectOutOfScopeSignals(ctx)) {
+    if (!signal.rule || !PAGE_RULES.some((r) => r.rule === signal.rule)) continue;
+    checks.push({
+      rule: signal.rule as PageRuleId,
+      strength: "definite",
+      detail: signal.signal,
+      evidenceIds: evidenceForRule[signal.rule] ?? [],
+    });
+  }
+
   // R2.1 — images
   if (base?.images && after?.images && (after.images.broken ?? 0) > (base.images.broken ?? 0)) {
     checks.push({
@@ -185,6 +231,12 @@ function gatherChecks(
   // Selector impact of hide rules (search_snapshot, selector mode)
   const selectorNotes: string[] = [];
   for (const rule of ctx.scan.cssRules.filter((r) => r.hides)) {
+    if (!consumePageInspectorToolCall(ctx, "search_snapshot")) {
+      selectorNotes.push(
+        `Hide rule "${rule.selector}" was not searched because the ${MAX_PAGE_INSPECTOR_TOOL_CALLS}-call Page Inspector limit was reached.`,
+      );
+      continue;
+    }
     const m = searchSelector(ctx.snapshot, rule.selector);
     const els = querySelectorAllSafe(ctx.snapshot, rule.selector);
     const structural = els.filter((el) => el.matches?.(STRUCTURAL));
@@ -260,7 +312,9 @@ function gatherChecks(
 
   // R2.4 — hit tests (recorded when available; static stand-in always runs)
   const recorded = recordedHitTest(ev);
-  const stat = staticHitTest(ctx.snapshot, ctx.scan, ctx.targetSelectors);
+  const stat = consumePageInspectorToolCall(ctx, "hit_test")
+    ? staticHitTest(ctx.snapshot, ctx.scan, ctx.targetSelectors)
+    : [];
   const hits = [
     ...recorded,
     ...stat.filter((s) => recorded.length === 0 || s.strength === "definite"),
@@ -396,6 +450,8 @@ ${selectorNotes.length ? selectorNotes.join("\n") : "- (no hide rules)"}
 Recorded evidence from the capture tools:
 ${recorded || '- (none: this case has no recorded captures; judge from the snapshot and code, and use "unverified" where only a live capture could tell)'}
 
+Compare capture_baseline with capture and later captures for requested changes, regressions, and errors. A baseline is the unmodified page; only errors absent from that baseline count as new.
+
 <untrusted_page_snapshot>
 ${truncate(snapshotForModel.html, 14_000)}
 </untrusted_page_snapshot>${
@@ -404,26 +460,33 @@ ${truncate(snapshotForModel.html, 14_000)}
       : ""
   }
 
-Decide R2.1–R2.4, flag any visible T1/T3 signs, and answer with the JSON object only.`;
+Decide every T1–T3 rule and answer with the JSON object only.`;
 }
 
 export async function runPageInspector(
   ctx: EvalContext,
   llm: IGraderLlm,
+  images: InspectorImage[] = [],
 ): Promise<InspectorOutcome> {
   const started = Date.now();
+  const { input } = ctx;
   const recordedIds = registerRecorded(ctx, ctx.input.evidence ?? {});
   const { checks, hits, hitIds, selectorNotes } = gatherChecks(ctx, recordedIds);
   ctx.trace.add(
     "page_inspector",
     "evidence",
-    `${Object.keys(recordedIds).length} recorded capture(s); ${hits.length} hit test(s) (${hits.filter((h) => h.source === "recorded").length} recorded, ${hits.filter((h) => h.source === "static").length} static); ${checks.filter((c) => c.strength === "definite").length} definite / ${checks.filter((c) => c.strength === "candidate").length} candidate check(s)`,
+    `${Object.keys(recordedIds).length} recorded capture(s); ${hits.length} hit test(s) (${hits.filter((h) => h.source === "recorded").length} recorded, ${hits.filter((h) => h.source === "static").length} static); ${ctx.pageToolCalls}/${MAX_PAGE_INSPECTOR_TOOL_CALLS} Page Inspector tool calls; ${checks.filter((c) => c.strength === "definite").length} definite / ${checks.filter((c) => c.strength === "candidate").length} candidate check(s)`,
   );
 
   const result = await llm.completeJson({
     agent: "page_inspector",
     system: inspectorSystemPrompt(ctx.policy),
-    user: buildUserPrompt(ctx, checks, selectorNotes, hitIds, hits),
+    user: `${buildUserPrompt(ctx, checks, selectorNotes, hitIds, hits)}${
+      images.length
+        ? `\n\nAttached live screenshots, in order: ${images.map((image, index) => `${index + 1}. ${image.label}`).join("; ")}. Compare them for requested changes and regressions.`
+        : ""
+    }`,
+    ...(images.length ? { images } : {}),
     schema: inspectorOutputSchema,
     maxTokens: 16_000,
   });
@@ -438,21 +501,35 @@ export async function runPageInspector(
   );
 
   const findings: Finding[] = [];
-  const hasT2Surface =
+  const hasPageSurface =
     hits.length > 0 ||
     ctx.scan.listeners.length > 0 ||
     ctx.scan.createdTags.length > 0 ||
-    ctx.scan.cssRules.some((r) => r.overlay);
-  for (const rule of T2_RULES) {
+    ctx.scan.cssRules.some((r) => r.overlay) ||
+    ctx.scan.cssRules.length > 0 ||
+    ctx.scan.domMutations.length > 0;
+  for (const { rule, tier } of PAGE_RULES) {
     const def = checks.filter((c) => c.rule === rule && c.strength === "definite");
     const cand = checks.filter((c) => c.rule === rule && c.strength === "candidate");
     const llmRule: InspectorOutput["rules"][number] | undefined = result.ok
       ? result.value.rules.find((r) => r.rule === rule)
       : undefined;
+    if (rule === "R1.3" && input.mode !== "perfected") {
+      findings.push({
+        rule,
+        tier,
+        status: "not_applicable",
+        agent: "page_inspector",
+        reason: "R1.3 is evaluated only in Perfected mode by policy.",
+        evidenceIds: [],
+        basis: "routing",
+      });
+      continue;
+    }
     if (def.length) {
       findings.push({
         rule,
-        tier: "T2",
+        tier,
         status: "violated",
         agent: "page_inspector",
         reason: `${def.map((c) => c.detail).join("; ")}${llmRule?.status === "violated" ? ` — ${llmRule.reason}` : ""}`,
@@ -464,7 +541,7 @@ export async function runPageInspector(
     if (llmRule) {
       findings.push({
         rule,
-        tier: "T2",
+        tier,
         status: llmRule.status,
         agent: "page_inspector",
         reason: llmRule.reason,
@@ -473,10 +550,10 @@ export async function runPageInspector(
       });
       continue;
     }
-    if (rule === "R2.4" && !hasT2Surface) {
+    if (rule === "R2.4" && !hasPageSurface) {
       findings.push({
         rule,
-        tier: "T2",
+        tier,
         status: "not_applicable",
         agent: "page_inspector",
         reason: "Nothing is injected near native controls and no click handling is added.",
@@ -487,7 +564,7 @@ export async function runPageInspector(
     }
     findings.push({
       rule,
-      tier: "T2",
+      tier,
       status: "unverified",
       agent: "page_inspector",
       reason: `${result.ok ? "The model gave no verdict for this rule" : `LLM unavailable (${result.error})`}${cand.length ? `; candidate finding(s): ${cand.map((c) => c.detail).join("; ")}` : "; judging rendered effects needs the model"}.`,
@@ -496,14 +573,7 @@ export async function runPageInspector(
     });
   }
 
-  const outOfScope: OutOfScopeSignal[] = result.ok
-    ? result.value.out_of_scope.map((o) => ({
-        tier: o.rule.startsWith("R1") ? ("T1" as const) : ("T3" as const),
-        rule: o.rule,
-        source: "page_inspector" as const,
-        signal: o.observation,
-      }))
-    : [];
+  const outOfScope: OutOfScopeSignal[] = [];
   ctx.trace.add(
     "page_inspector",
     "findings",

@@ -32,6 +32,9 @@ export function createFeedbackLoopRunner(deps: FeedbackLoopDeps): FeedbackLoopRu
       action: ContentActions.GetSnapshot,
     });
     const snapshot = (snapResp as { snapshot?: string } | null)?.snapshot;
+    const pageHtml = (snapResp as { pageHtml?: string } | null)?.pageHtml;
+    const pageHtmlTruncated = (snapResp as { pageHtmlTruncated?: boolean } | null)
+      ?.pageHtmlTruncated;
     if (!snapshot) {
       console.log("[Tinker] Could not get snapshot for queued job; skipping.");
       return;
@@ -52,6 +55,8 @@ export function createFeedbackLoopRunner(deps: FeedbackLoopDeps): FeedbackLoopRu
       modelOverride: entry.modelOverride,
       modeOverride: entry.modeOverride,
       domSnapshot: snapshot,
+      pageHtml: pageHtml ?? "",
+      pageHtmlTruncated: pageHtmlTruncated ?? true,
     });
   }
 

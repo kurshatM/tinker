@@ -8,6 +8,7 @@
 // hazards.
 
 import {
+  BackgroundActions,
   DomDiagnostics,
   DomInjector,
   LocalStorageModStore,
@@ -32,7 +33,10 @@ import {
 import { classifyJson } from "@tinker/workers";
 import { createContentKeepalivePort } from "../content/keepalive-port.js";
 import { cropElement } from "../content/crop-element.js";
-import { registerContentHandlers } from "../content/message-handlers.js";
+import {
+  MAX_POLICY_PAGE_HTML_CHARS,
+  registerContentHandlers,
+} from "../content/message-handlers.js";
 import { createOverlayHost } from "../content/overlay-host.js";
 import { createToastHost } from "../content/toast-host.js";
 
@@ -67,6 +71,31 @@ export function wireContent(opts: WireContentOptions): ContentWiring {
     modStore,
     injector,
     getLocation: () => ({ hostname: location.hostname, href: location.href }),
+    authorizeMod: async (mod) => {
+      const pageUrl = location.href;
+      const pageHtml = document.documentElement?.outerHTML ?? "";
+      const response =
+        (await bus.sendToBackground({
+          action: BackgroundActions.ReviewStoredMod,
+          mod,
+          pageUrl,
+          pageHtml: pageHtml.slice(0, MAX_POLICY_PAGE_HTML_CHARS),
+          pageHtmlTruncated: pageHtml.length > MAX_POLICY_PAGE_HTML_CHARS,
+        })) ?? {
+          allowed: false,
+          reason: "The background policy reviewer did not respond.",
+        };
+      if (
+        response.allowed &&
+        (location.href !== pageUrl || document.documentElement?.outerHTML !== pageHtml)
+      ) {
+        return {
+          allowed: false,
+          reason: "The page changed while its security review was running.",
+        };
+      }
+      return response;
+    },
   });
 
   // Diagnostics needs the runtime-error array — install a global listener

@@ -165,7 +165,7 @@ function buildScroll(...content: Node[]): HTMLElement {
 export function createToastHost(deps: ToastHostDeps) {
   const { root, bus } = deps;
   return {
-    showConfirm(_modId: string) {
+    showConfirm(_modId: string, message?: string) {
       const host = createHost(root);
       const yes = el("button", "pf-btn pf-btn-yes", "\u2713"); // ✓
       yes.title = "Looks good";
@@ -173,7 +173,13 @@ export function createToastHost(deps: ToastHostDeps) {
       no.title = "Needs changes";
       const buttons = el("div", "pf-buttons");
       buttons.append(yes, no);
-      host.appendChild(buildScroll(el("div", "pf-question", "Does this look right?"), buttons));
+      host.appendChild(
+        buildScroll(
+          el("div", "pf-question", "Does this look right?"),
+          ...(message ? [el("div", "pf-policy-note", message.slice(0, 900))] : []),
+          buttons,
+        ),
+      );
 
       yes.addEventListener("click", () => {
         void bus.sendToBackground({

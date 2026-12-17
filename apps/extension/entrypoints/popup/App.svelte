@@ -43,6 +43,9 @@
   let isForging = $state(false);
   let forgeStatusText = $state("Analyzing task...");
   let forgeProgressIndeterminate = $state(true);
+  let policyConsentRequest = $state<JobStatusSnapshot["policyConsentRequest"]>();
+  let policyConsentStatus = $state("");
+  let approvingPolicyConsent = $state(false);
   let errorMessage = $state("");
   let retryVisible = $state(false);
   let retryCountdown = $state(0);
@@ -112,6 +115,7 @@
     correcting: "Auto-correcting",
     sharpening: "Sharpening...",
     awaiting_confirm: "Done — check the page",
+    awaiting_policy_consent: "Waiting for destination approval",
   };
 
   function stepText(s: JobStatusSnapshot): string {
@@ -142,6 +146,7 @@
       if (!status.active) {
         stopPolling();
         hideForge();
+        policyConsentRequest = undefined;
         prompt = "";
         await refreshMods();
         return;
@@ -149,6 +154,7 @@
       if (status.step === "done") {
         stopPolling();
         hideForge();
+        policyConsentRequest = undefined;
         prompt = "";
         await refreshMods();
         return;
@@ -160,9 +166,18 @@
         await refreshMods();
         return;
       }
+      if (status.step === "awaiting_policy_consent") {
+        policyConsentRequest = status.policyConsentRequest;
+        forgeStatusText = stepText(status);
+        forgeProgressIndeterminate = false;
+        isForging = true;
+        await refreshQueue();
+        return;
+      }
       if (status.step === "error") {
         stopPolling();
         hideForge();
+        policyConsentRequest = undefined;
         const err = status.error || "Something went wrong.";
         if (err.includes("API key") || err.includes("Invalid")) {
           showSetup(err, "error");
@@ -289,10 +304,16 @@
 
     try {
       // Fresh DOM snapshot from the active tab.
-      const snapResp = await wiring.browserAdapter.sendToTab<{ snapshot: string }>(currentTab.id, {
+      const snapResp = await wiring.browserAdapter.sendToTab<{
+        snapshot: string;
+        pageHtml: string;
+        pageHtmlTruncated: boolean;
+      }>(currentTab.id, {
         action: "getSnapshot",
       });
       const domSnapshot = snapResp?.snapshot ?? "";
+      const pageHtml = snapResp?.pageHtml ?? "";
+      const pageHtmlTruncated = snapResp?.pageHtmlTruncated ?? true;
 
       const keys = getAllStorageKeys(currentHostname, currentUrl);
       const storedMods =
@@ -310,6 +331,8 @@
         tabId: currentTab.id,
         prompt: value,
         domSnapshot,
+        pageHtml,
+        pageHtmlTruncated,
         url: currentUrl,
         hostname: currentHostname,
         scope,
@@ -336,7 +359,32 @@
     await wiring.bus.sendToBackground({ action: BackgroundActions.CancelJob });
     stopPolling();
     hideForge();
+    policyConsentRequest = undefined;
     await refreshMods();
+  }
+
+  async function approvePolicyConsent() {
+    const request = policyConsentRequest;
+    if (!request || approvingPolicyConsent) return;
+    approvingPolicyConsent = true;
+    policyConsentStatus = "";
+    try {
+      const result = await wiring.bus.sendToBackground({
+        action: BackgroundActions.ApprovePolicyConsent,
+        codeHash: request.codeHash,
+        destinations: request.destinations,
+      });
+      if (!result.ok) {
+        policyConsentStatus = result.error ?? "Could not save this approval.";
+        return;
+      }
+      policyConsentStatus = "Approval saved. Rechecking the code before injection…";
+    } catch (err) {
+      policyConsentStatus =
+        err instanceof Error ? err.message : "Could not save this approval.";
+    } finally {
+      approvingPolicyConsent = false;
+    }
   }
 
   async function toggleSmartInspect() {
@@ -539,6 +587,7 @@
       action: BackgroundActions.GetJobStatus,
     });
     if (status.active && status.step !== "done" && status.step !== "error") {
+      policyConsentRequest = status.policyConsentRequest;
       forgeStatusText = stepText(status);
       forgeProgressIndeterminate = status.step !== "awaiting_confirm";
       isForging = true;
@@ -582,6 +631,20 @@
   .smart-inspect-chip.active {
     background: var(--vermillion, #d44b2c);
     color: #fff;
+  }
+  .policy-consent {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid var(--vermillion, #d44b2c);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+  .policy-consent p {
+    margin: 0 0 8px;
+  }
+  .policy-consent ul {
+    margin: 0 0 8px;
+    padding-left: 18px;
   }
 </style>
 
@@ -780,6 +843,35 @@
                 ></div>
               </div>
               <div class="forge-status">{forgeStatusText}</div>
+              {#if policyConsentRequest}
+                <section class="policy-consent">
+                  <p>
+                    This code requests access to the following destinations from
+                    <strong>{policyConsentRequest.pageOrigin}</strong>:
+                  </p>
+                  <ul>
+                    {#each policyConsentRequest.destinations as destination (destination)}
+                      <li><code>{destination}</code></li>
+                    {/each}
+                  </ul>
+                  <p>
+                    Approval is limited to this exact code (SHA-256
+                    <code>{policyConsentRequest.codeHash.slice(0, 16)}…</code>)
+                    on this page origin. Any code or destination change requires approval again.
+                  </p>
+                  {#if policyConsentStatus}
+                    <div class="forge-status">{policyConsentStatus}</div>
+                  {/if}
+                  <button
+                    type="button"
+                    class="retry-btn"
+                    disabled={approvingPolicyConsent}
+                    onclick={() => void approvePolicyConsent()}
+                  >
+                    {approvingPolicyConsent ? "Saving approval…" : "Approve these destinations"}
+                  </button>
+                </section>
+              {/if}
               <a
                 href="#"
                 class="cancel-link"
@@ -787,7 +879,7 @@
                   e.preventDefault();
                   void cancelJob();
                 }}
-              >Cancel</a>
+              >{policyConsentRequest ? "Decline consent" : "Cancel"}</a>
               {#if queue.length > 0}
                 <div class="queue-section">
                   <div class="queue-header">Queued</div>

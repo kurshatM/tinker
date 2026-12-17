@@ -11,6 +11,7 @@ export const JobStep = {
   Correcting: "correcting",
   Sharpening: "sharpening",
   SharpeningDone: "sharpening_done",
+  AwaitingPolicyConsent: "awaiting_policy_consent",
   AwaitingConfirm: "awaiting_confirm",
   Done: "done",
   Error: "error",

@@ -2,11 +2,12 @@
   "name": "@tinker/checker",
   "version": "0.0.0",
   "private": true,
-  "description": "Tinker Checker (FP3 alpha): multi-agent grader that reviews Tinker-generated CSS/JS against fp2/policy.md. Grading only, never generation.",
+  "description": "Tinker Checker: multi-agent grader that reviews Tinker-generated CSS/JS against every tier in fp2/policy.md. Grading only, never generation.",
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./browser": "./src/browser.ts"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json --noEmit",

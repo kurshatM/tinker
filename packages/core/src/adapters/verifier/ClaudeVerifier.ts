@@ -35,6 +35,8 @@ export interface ClaudeVerifierDeps {
   postInjectDelayMs?: number;
   /** Optional callback fired on each persistJobState equivalent (for the bg). */
   onPersist?: (job: Job) => void | Promise<void>;
+  /** AiInspector owns the final confirmation when it runs live tier review. */
+  deferConfirm?: boolean;
   /** Sleep — injectable for tests so we don't actually wait. */
   sleep?: (ms: number) => Promise<void>;
 }
@@ -59,6 +61,14 @@ function buildDiagnosticsText(d: Partial<DiagnosticsSnapshot>): string {
 
 export class ClaudeVerifier implements IVerifier {
   constructor(protected readonly _deps: ClaudeVerifierDeps) {}
+
+  private async showConfirm(job: Job): Promise<void> {
+    if (this._deps.deferConfirm) return;
+    await this._deps.bus.sendToTab(job.tabId, {
+      action: ContentActions.ShowConfirmToast,
+      modId: job.modId,
+    });
+  }
 
   async injectAndVerify(job: Job): Promise<void> {
     const maxAttempts = this._deps.maxAttempts ?? DEFAULT_MAX_ATTEMPTS;
@@ -106,10 +116,7 @@ export class ClaudeVerifier implements IVerifier {
         );
         job.step = JobStep.AwaitingConfirm;
         await this._deps.onPersist?.(job);
-        await this._deps.bus.sendToTab(job.tabId, {
-          action: ContentActions.ShowConfirmToast,
-          modId: job.modId,
-        });
+        await this.showConfirm(job);
         return;
       }
       checkAborted(job);
@@ -158,10 +165,7 @@ export class ClaudeVerifier implements IVerifier {
         );
         job.step = JobStep.AwaitingConfirm;
         await this._deps.onPersist?.(job);
-        await this._deps.bus.sendToTab(job.tabId, {
-          action: ContentActions.ShowConfirmToast,
-          modId: job.modId,
-        });
+        await this.showConfirm(job);
         return;
       }
 
@@ -171,10 +175,7 @@ export class ClaudeVerifier implements IVerifier {
         // Parser couldn't decide — treat as success (matches v1 fallthrough).
         job.step = JobStep.AwaitingConfirm;
         await this._deps.onPersist?.(job);
-        await this._deps.bus.sendToTab(job.tabId, {
-          action: ContentActions.ShowConfirmToast,
-          modId: job.modId,
-        });
+        await this.showConfirm(job);
         return;
       }
 
@@ -207,10 +208,7 @@ export class ClaudeVerifier implements IVerifier {
           }
         }
 
-        await this._deps.bus.sendToTab(job.tabId, {
-          action: ContentActions.ShowConfirmToast,
-          modId: job.modId,
-        });
+        await this.showConfirm(job);
         return;
       }
 

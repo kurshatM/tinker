@@ -56,6 +56,16 @@ export interface DiagnosticsSnapshot {
   unloadedLazyImages: number;
 }
 
+export interface LivePageReviewState {
+  pageUrl: string;
+  pageHtml: string;
+  pageHtmlTruncated: boolean;
+  screenshot: string;
+  diagnostics: DiagnosticsSnapshot;
+  stylesAttached: boolean | null;
+  scriptsAttached: boolean | null;
+}
+
 export interface QueueEntry {
   id: string;
   prompt: string;
@@ -75,7 +85,15 @@ export interface QueueEntry {
  */
 export interface MessageMap {
   // ---- Content actions ----
-  [ContentActions.GetSnapshot]: { request: {}; response: { snapshot: string } };
+  [ContentActions.GetSnapshot]: {
+    request: {};
+    response: {
+      snapshot: string;
+      pageUrl: string;
+      pageHtml: string;
+      pageHtmlTruncated: boolean;
+    };
+  };
   [ContentActions.GetDiagnostics]: { request: {}; response: DiagnosticsSnapshot };
   [ContentActions.Inject]: { request: { mod: ModRecord }; response: { ok: true } };
   [ContentActions.RemoveMod]: { request: { modId: string }; response: { ok: true } };
@@ -87,7 +105,14 @@ export interface MessageMap {
     request: { rect: BoundingRect; screenshotDataUrl: string };
     response: { croppedDataUrl: string | null };
   };
-  [ContentActions.ShowConfirmToast]: { request: { modId: string }; response: { ok: true } };
+  [ContentActions.GetModStatus]: {
+    request: { modId: string };
+    response: { stylesAttached: boolean; scriptsAttached: boolean };
+  };
+  [ContentActions.ShowConfirmToast]: {
+    request: { modId: string; message?: string };
+    response: { ok: true };
+  };
   [ContentActions.ShowFixingSpinner]: { request: { message: string }; response: { ok: true } };
   [ContentActions.RemoveConfirmToast]: { request: {}; response: { ok: true } };
   [ContentActions.ExecuteJs]: { request: { code: string }; response: { ok: true } };
@@ -106,6 +131,8 @@ export interface MessageMap {
       tabId: number;
       prompt: string;
       domSnapshot: string;
+      pageHtml: string;
+      pageHtmlTruncated: boolean;
       url: string;
       hostname: string;
       scope: "page" | "domain";
@@ -122,6 +149,10 @@ export interface MessageMap {
   };
   [BackgroundActions.UserConfirm]: {
     request: { confirmed: boolean };
+    response: { ok: boolean; error?: string };
+  };
+  [BackgroundActions.ApprovePolicyConsent]: {
+    request: { codeHash: string; destinations: string[] };
     response: { ok: boolean; error?: string };
   };
   [BackgroundActions.RetryWithFeedback]: {
@@ -147,6 +178,15 @@ export interface MessageMap {
       rect: BoundingRect;
     };
     response: { ok: true; key: string } | { error: string };
+  };
+  [BackgroundActions.ReviewStoredMod]: {
+    request: {
+      mod: ModRecord;
+      pageUrl: string;
+      pageHtml: string;
+      pageHtmlTruncated: boolean;
+    };
+    response: { allowed: boolean; reason: string };
   };
 
   // ---- Queue actions ----

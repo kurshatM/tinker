@@ -60,7 +60,12 @@ export class InMemoryJobStore implements IJobStore {
       this.active = null;
       return null;
     }
-    if (saved.step === JobStep.Done || saved.step === JobStep.Error || !saved.step) {
+    if (
+      saved.step === JobStep.Done ||
+      saved.step === JobStep.Error ||
+      saved.step === JobStep.AwaitingPolicyConsent ||
+      !saved.step
+    ) {
       await this._deps.browserAdapter.storage.local.remove(this.key);
       this.active = null;
       return null;

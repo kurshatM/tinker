@@ -17,6 +17,13 @@ export interface JobInputs {
   modeOverride: InspectorMode;
 }
 
+export interface PolicyConsentRequest {
+  codeHash: string;
+  pageOrigin: string;
+  destinations: string[];
+  request: string;
+}
+
 export interface Job extends JobInputs {
   modId: string;
   step: JobStep;
@@ -30,6 +37,7 @@ export interface Job extends JobInputs {
   model: ModelId | null;
   aborted: boolean;
   sharpeningCount: number;
+  policyConsentRequest?: PolicyConsentRequest | undefined;
 }
 
 /** Slim, popup-facing view. Everything else stays in the background. */
@@ -44,4 +52,5 @@ export interface JobStatusSnapshot {
   model?: ModelId | null;
   scope?: "page" | "domain";
   sharpeningCount?: number;
+  policyConsentRequest?: PolicyConsentRequest;
 }

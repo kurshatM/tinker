@@ -28,6 +28,10 @@ export interface InspectorActivationContext {
    * have to fabricate one.
    */
   domSnapshot?: string;
+  /** Raw page HTML for policy review before injection. */
+  pageHtml?: string;
+  /** True when pageHtml was capped; security review must fail closed. */
+  pageHtmlTruncated?: boolean;
 }
 
 export interface IInspector {

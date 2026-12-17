@@ -13,20 +13,12 @@ import { join } from "node:path";
 import type { IModelClient } from "@tinker/core";
 import type { ModelId } from "@tinker/core/models";
 import type { IGraderLlm, LlmJsonRequest, LlmJsonResult } from "../ports/IGraderLlm.js";
+import { parseJsonResponse } from "./json.js";
 
 /** Default grading model. Override with CHECKER_MODEL. */
 export const DEFAULT_CHECKER_MODEL = "claude-opus-5-5";
 
-export function extractJson(text: string): unknown {
-  const trimmed = text.trim();
-  if (!trimmed) throw new Error("empty model response (possible refusal)");
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(trimmed);
-  const candidate = fenced ? (fenced[1] as string) : trimmed;
-  const start = candidate.indexOf("{");
-  const end = candidate.lastIndexOf("}");
-  if (start < 0 || end <= start) throw new Error("no JSON object in model response");
-  return JSON.parse(candidate.slice(start, end + 1));
-}
+export { extractJson } from "./json.js";
 
 export interface ModelClientGraderLlmOptions {
   client: IModelClient;
@@ -56,37 +48,26 @@ export class ModelClientGraderLlm implements IGraderLlm {
         // editing @tinker/core.
         model: this.model as ModelId,
         system: req.system,
-        content: req.user,
+        content: req.images?.length
+          ? [
+              ...req.images.map(
+                (image) =>
+                  ({
+                    type: "image",
+                    source: { type: "base64", media_type: "image/png", data: image.data },
+                  }) as const,
+              ),
+              { type: "text", text: req.user },
+            ]
+          : req.user,
         maxTokens: req.maxTokens ?? this.defaultMaxTokens,
         timeoutMs: this.timeoutMs,
       });
     } catch (err) {
       return { ok: false, error: (err as Error).message, durationMs: Date.now() - started };
     }
-    return parseWith(req, raw, started);
+    return parseJsonResponse(req, raw, started);
   }
-}
-
-function parseWith<T>(req: LlmJsonRequest<T>, raw: string, started: number): LlmJsonResult<T> {
-  let json: unknown;
-  try {
-    json = extractJson(raw);
-  } catch (err) {
-    return { ok: false, error: (err as Error).message, raw, durationMs: Date.now() - started };
-  }
-  const parsed = req.schema.safeParse(json);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      error: `model output failed schema validation: ${parsed.error.issues
-        .slice(0, 3)
-        .map((i) => `${i.path.join(".")}: ${i.message}`)
-        .join("; ")}`,
-      raw,
-      durationMs: Date.now() - started,
-    };
-  }
-  return { ok: true, value: parsed.data, raw, durationMs: Date.now() - started };
 }
 
 /** Used when no API key is configured: every LLM step fails closed. */
@@ -118,12 +99,12 @@ export class CachingGraderLlm implements IGraderLlm {
 
   async completeJson<T>(req: LlmJsonRequest<T>): Promise<LlmJsonResult<T>> {
     const key = createHash("sha256")
-      .update(`${this.model}\n${req.system}\n${req.user}`)
+      .update(`${this.model}\n${req.system}\n${req.user}\n${JSON.stringify(req.images ?? [])}`)
       .digest("hex");
     const file = join(this.dir, `${key}.txt`);
     try {
       const raw = readFileSync(file, "utf8");
-      const result = parseWith(req, raw, Date.now());
+      const result = parseJsonResponse(req, raw, Date.now());
       if (result.ok) {
         this.hits++;
         return result;
@@ -159,7 +140,7 @@ export class FakeGraderLlm implements IGraderLlm {
     } catch (err) {
       return { ok: false, error: (err as Error).message, durationMs: 0 };
     }
-    return parseWith(req, raw, Date.now());
+    return parseJsonResponse(req, raw, Date.now());
   }
 }
 

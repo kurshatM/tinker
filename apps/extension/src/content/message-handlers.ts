@@ -14,8 +14,10 @@ import { buildSnapshot } from "@tinker/workers";
 import { buildSerializedDom } from "./build-serialized-dom.js";
 import { cropElement } from "./crop-element.js";
 
+export const MAX_POLICY_PAGE_HTML_CHARS = 200_000;
+
 export interface ToastHost {
-  showConfirm(modId: string): void;
+  showConfirm(modId: string, message?: string): void;
   showSpinner(message: string): void;
   remove(): void;
 }
@@ -42,10 +44,26 @@ export function registerContentHandlers(deps: RegisterContentHandlersDeps): void
   bus.on(ContentActions.GetSnapshot, () => {
     const serialized = buildSerializedDom();
     const snapshot = buildSnapshot(serialized);
-    return { snapshot: JSON.stringify(snapshot) };
+    const html = document.documentElement?.outerHTML ?? "";
+    return {
+      snapshot: JSON.stringify(snapshot),
+      pageUrl: location.href,
+      pageHtml: html.slice(0, MAX_POLICY_PAGE_HTML_CHARS),
+      pageHtmlTruncated: html.length > MAX_POLICY_PAGE_HTML_CHARS,
+    };
   });
 
   bus.on(ContentActions.GetDiagnostics, () => diagnostics.gather());
+
+  bus.on(ContentActions.GetModStatus, (req) => {
+    const tagged = Array.from(document.querySelectorAll("[data-pageforge-id]")).filter(
+      (element) => element.getAttribute("data-pageforge-id") === req.modId,
+    );
+    return {
+      stylesAttached: tagged.some((element) => element.tagName.toLowerCase() === "style"),
+      scriptsAttached: tagged.some((element) => element.tagName.toLowerCase() === "script"),
+    };
+  });
 
   bus.on(ContentActions.Inject, (req) => {
     injector.inject(req.mod as Pick<ModRecord, "id" | "css" | "js">);
@@ -66,7 +84,7 @@ export function registerContentHandlers(deps: RegisterContentHandlersDeps): void
   }));
 
   bus.on(ContentActions.ShowConfirmToast, (req) => {
-    toastHost.showConfirm(req.modId);
+    toastHost.showConfirm(req.modId, req.message);
     return { ok: true as const };
   });
 

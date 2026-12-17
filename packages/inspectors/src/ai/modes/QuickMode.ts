@@ -16,6 +16,7 @@ const POST_INJECT_DELAY_MS = 500;
 export interface QuickModeDeps {
   bus: IMessageBus;
   screenshotter: IScreenshotter;
+  deferConfirm?: boolean;
   onPersist?: (job: Job) => void | Promise<void>;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -60,9 +61,11 @@ export class QuickMode implements Mode {
 
     job.step = JobStep.AwaitingConfirm;
     await this._deps.onPersist?.(job);
-    await this._deps.bus.sendToTab(job.tabId, {
-      action: ContentActions.ShowConfirmToast,
-      modId: job.modId,
-    });
+    if (!this._deps.deferConfirm) {
+      await this._deps.bus.sendToTab(job.tabId, {
+        action: ContentActions.ShowConfirmToast,
+        modId: job.modId,
+      });
+    }
   }
 }

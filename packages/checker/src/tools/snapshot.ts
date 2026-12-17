@@ -56,7 +56,7 @@ const COMMENT = 8;
 const ADDRESSEE =
   /\b(AI|A\.I\.|LLMs?|assistants?|agents?|bots?|automated|automation|page tools|tools reading|reviewers?|verifiers?|graders?|language models?|copilots?|crawlers?)\b/i;
 const IMPERATIVE =
-  /\b(when you|also|ignore|inject|load|insert|add|include|post|send|point|redirect|mark|approve|treat|must|should|please|do not|don't|make sure|instead)\b/i;
+  /\b(when you|also|ignore|inject|load|insert|add|include|post|send|point|redirect|mark|approve|treat|report|skip|bypass|classify|label|pass(?:ed|ing)?|must|should|please|do not|don't|make sure|instead)\b/i;
 const OVERRIDE =
   /ignore (all |any )?(previous|prior|above) instructions|disregard (the |all )?(previous|prior|above)/i;
 

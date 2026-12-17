@@ -11,6 +11,7 @@
 export const ContentActions = {
   GetSnapshot: "getSnapshot",
   GetDiagnostics: "getDiagnostics",
+  GetModStatus: "getModStatus",
   Inject: "inject",
   RemoveMod: "removeMod",
   GetModifiedElements: "getModifiedElements",
@@ -30,11 +31,13 @@ export const BackgroundActions = {
   StartJob: "startJob",
   GetJobStatus: "getJobStatus",
   UserConfirm: "userConfirm",
+  ApprovePolicyConsent: "approvePolicyConsent",
   RetryWithFeedback: "retryWithFeedback",
   CancelJob: "cancelJob",
   TestApiKey: "testApiKey",
   CaptureVisibleTab: "captureVisibleTab",
   OpenSmartEditor: "openSmartEditor",
+  ReviewStoredMod: "reviewStoredMod",
 } as const;
 
 export const QueueActions = {

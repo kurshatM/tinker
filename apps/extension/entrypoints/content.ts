@@ -17,7 +17,9 @@ export default defineContentScript({
       manifestVersion: (import.meta.env.MANIFEST_VERSION ?? 3) as 2 | 3,
       preferVendorSlots: false,
     });
-    void wiring.persistence.loadAndInject();
     wiring.start();
+    void wiring.persistence.loadAndInject().catch((err) => {
+      console.error("[Tinker] Saved modifications could not be reviewed:", err);
+    });
   },
 });

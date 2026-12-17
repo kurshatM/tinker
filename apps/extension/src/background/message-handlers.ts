@@ -15,6 +15,7 @@ import {
   type IModelClient,
   type IModStore,
   type IScreenshotter,
+  type Job,
   type ModRecord,
 } from "@tinker/core";
 import type { FeedbackLoopRunner } from "./feedback-loop.js";
@@ -27,6 +28,17 @@ export interface RegisterBackgroundHandlersDeps {
   client: IModelClient;
   aiInspector: IInspector;
   feedbackLoop: FeedbackLoopRunner;
+  reviewStoredMod: (
+    mod: ModRecord,
+    pageUrl: string,
+    pageHtml: string,
+    pageHtmlTruncated: boolean,
+  ) => Promise<{ allowed: boolean; reason: string }>;
+  approvePolicyConsent: (
+    codeHash: string,
+    destinations: string[],
+  ) => Promise<{ ok: boolean; error?: string }>;
+  cancelPolicyConsent?: (job: Job) => void;
   /** Used by Smart Inspect's element screenshot pipeline (content asks, bg captures). */
   screenshotter: IScreenshotter;
   /** Browser adapter — used to access chrome.* APIs that are background-only (storage, tabs.create). */
@@ -42,9 +54,22 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
     client,
     aiInspector,
     feedbackLoop,
+    reviewStoredMod,
+    approvePolicyConsent,
+    cancelPolicyConsent,
     screenshotter,
     browserAdapter,
   } = deps;
+
+  bus.on(BackgroundActions.ReviewStoredMod, async (req) => {
+    if (req.pageHtmlTruncated || !req.pageHtml) {
+      return {
+        allowed: false,
+        reason: "Saved modification blocked: a complete page snapshot is unavailable.",
+      };
+    }
+    return reviewStoredMod(req.mod, req.pageUrl, req.pageHtml, req.pageHtmlTruncated);
+  });
 
   bus.on(BackgroundActions.StartJob, async (req) => {
     // Fire-and-forget activation; the popup polls GetJobStatus for progress.
@@ -60,6 +85,8 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
         modelOverride: req.modelOverride,
         modeOverride: req.modeOverride,
         domSnapshot: req.domSnapshot,
+        pageHtml: req.pageHtml,
+        pageHtmlTruncated: req.pageHtmlTruncated,
       })
       .then(() => feedbackLoop.drainQueue())
       .catch((err) => {
@@ -84,12 +111,22 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
       model: job.model,
       scope: job.scope,
       sharpeningCount: job.sharpeningCount,
+      ...(job.policyConsentRequest
+        ? { policyConsentRequest: job.policyConsentRequest }
+        : {}),
     };
   });
+
+  bus.on(BackgroundActions.ApprovePolicyConsent, (req) =>
+    approvePolicyConsent(req.codeHash, req.destinations),
+  );
 
   bus.on(BackgroundActions.UserConfirm, async (req) => {
     const job = jobStore.get();
     if (!job) return { ok: false, error: "No active job" };
+    if (job.step !== JobStep.AwaitingConfirm) {
+      return { ok: false, error: "The policy review has not finished yet." };
+    }
 
     if (req.confirmed) {
       const mod: ModRecord = {
@@ -139,6 +176,9 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
       action: ContentActions.GetSnapshot,
     });
     const snapshot = (snapResp as { snapshot?: string } | null)?.snapshot ?? "";
+    const pageHtml = (snapResp as { pageHtml?: string } | null)?.pageHtml;
+    const pageHtmlTruncated = (snapResp as { pageHtmlTruncated?: boolean } | null)
+      ?.pageHtmlTruncated;
 
     const combinedPrompt = `${old.prompt}, ${req.feedback}`;
 
@@ -154,6 +194,8 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
         modelOverride: old.modelOverride,
         modeOverride: old.modeOverride,
         domSnapshot: snapshot,
+        pageHtml: pageHtml ?? "",
+        pageHtmlTruncated: pageHtmlTruncated ?? true,
       })
       .then(() => feedbackLoop.drainQueue())
       .catch((err) => {
@@ -166,6 +208,7 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
   bus.on(BackgroundActions.CancelJob, async () => {
     const job = jobStore.get();
     if (!job) return { ok: true as const };
+    cancelPolicyConsent?.(job);
     job.aborted = true;
     await bus.sendToTab(job.tabId, {
       action: ContentActions.RemoveMod,

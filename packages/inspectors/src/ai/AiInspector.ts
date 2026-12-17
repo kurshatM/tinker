@@ -27,6 +27,8 @@ import type {
   IModelRouter,
   InspectorActivationContext,
   Job,
+  LivePageReviewState,
+  ModelId,
 } from "@tinker/core";
 import type { Mode } from "./modes/Mode.js";
 
@@ -41,6 +43,24 @@ export interface AiInspectorDeps {
   keepalive?: IKeepalive;
   /** Resolves the strategy for a given InspectorMode. */
   resolveMode: (mode: "quick" | "verified" | "perfected") => Mode;
+  /** T4 security check that must pass before any mode can inject code. */
+  policyGate: (input: {
+    job: Job;
+    request: string;
+    mode: Job["modeOverride"];
+    pageUrl: string;
+    pageSnapshot: string;
+    css: string;
+    js: string;
+    model: ModelId;
+  }) => Promise<{ allowed: boolean; reason: string }>;
+  liveTierReview?: {
+    captureBaseline(job: Job): Promise<LivePageReviewState>;
+    review(
+      job: Job,
+      baseline: LivePageReviewState,
+    ): Promise<{ requiresReviewer: boolean; message: string; summary: string }>;
+  };
   /** Defaults to GENERATION_SYSTEM_PROMPT from @tinker/core. */
   generationPrompt?: string;
   /** Hard ceiling for the whole loop — v1 uses 180_000ms. */
@@ -95,7 +115,7 @@ export class AiInspector implements IInspector {
 
     try {
       await this._deps.keepalive?.start();
-      await this._runLoop(job, ctx.domSnapshot);
+      await this._runLoop(job, ctx.domSnapshot, ctx.pageHtml, ctx.pageHtmlTruncated);
     } catch (err) {
       if ((err as { message?: string })?.message === "ABORTED") {
         await this._deps.keepalive?.stop();
@@ -116,7 +136,21 @@ export class AiInspector implements IInspector {
   }
 
   /** Internal loop body — exposed for tests. */
-  async _runLoop(job: Job, domSnapshot: string): Promise<void> {
+  async _runLoop(
+    job: Job,
+    domSnapshot: string,
+    pageHtml: string | undefined,
+    pageHtmlTruncated: boolean | undefined,
+  ): Promise<void> {
+    if (!pageHtml || pageHtmlTruncated) {
+      job.step = JobStep.Error;
+      job.error = pageHtmlTruncated
+        ? "Security review could not run because the page HTML exceeded the capture limit. No code was injected."
+        : "Security review could not run because the page HTML snapshot is missing. No code was injected.";
+      await this._deps.onPersist?.(job);
+      return;
+    }
+
     // Step 0: model selection
     job.step = JobStep.Classifying;
     await this._deps.onPersist?.(job);
@@ -162,9 +196,87 @@ export class AiInspector implements IInspector {
     job.css = genResult.css;
     job.js = genResult.js;
 
+    // Security review is deliberately ahead of every mode: Quick, Verified,
+    // and Perfected all eventually inject, so none may bypass the T4 gate.
+    const selectedModel = job.model;
+    if (!selectedModel) throw new Error("Security review cannot run without a selected model.");
+    job.step = JobStep.Reviewing;
+    await this._deps.onPersist?.(job);
+    checkAborted(job);
+    const review = await this._deps.policyGate({
+      job,
+      request: job.prompt,
+      mode: job.modeOverride,
+      pageUrl: job.url,
+      pageSnapshot: pageHtml,
+      css: job.css,
+      js: job.js,
+      model: selectedModel,
+    });
+    checkAborted(job);
+    if (!review.allowed) {
+      job.step = JobStep.Error;
+      job.error = review.reason;
+      await this._deps.onPersist?.(job);
+      return;
+    }
+
+    const liveReview = this._deps.liveTierReview;
+    const baseline = liveReview ? await liveReview.captureBaseline(job) : undefined;
+
     // Step 2: dispatch to the chosen mode strategy.
     const strategy = this._deps.resolveMode(job.modeOverride);
     await strategy.run(job);
+
+    if (liveReview && baseline) {
+      job.step = JobStep.Reviewing;
+      await this._deps.onPersist?.(job);
+
+      let tierReview: Awaited<ReturnType<typeof liveReview.review>>;
+      try {
+        tierReview = await liveReview.review(job, baseline);
+      } catch (err) {
+        const removed = await this._deps.bus.sendToTab(job.tabId, {
+          action: ContentActions.RemoveMod,
+          modId: job.modId,
+        });
+        await this._deps.bus.sendToTab(job.tabId, {
+          action: ContentActions.RemoveConfirmToast,
+        });
+        if (removed === null) {
+          throw new Error(
+            `${err instanceof Error ? err.message : String(err)} The candidate removal could not be confirmed; reload the page before continuing.`,
+          );
+        }
+        throw err;
+      }
+
+      job.verificationNotes = tierReview.summary;
+      if (tierReview.requiresReviewer) {
+        const removed = await this._deps.bus.sendToTab(job.tabId, {
+          action: ContentActions.RemoveMod,
+          modId: job.modId,
+        });
+        await this._deps.bus.sendToTab(job.tabId, {
+          action: ContentActions.RemoveConfirmToast,
+        });
+        job.step = JobStep.Error;
+        job.error =
+          removed === null
+            ? `${tierReview.message} The candidate removal could not be confirmed; reload the page before continuing.`
+            : tierReview.message;
+        await this._deps.onPersist?.(job);
+        return;
+      }
+
+      job.step = JobStep.AwaitingConfirm;
+      await this._deps.onPersist?.(job);
+      await this._deps.bus.sendToTab(job.tabId, {
+        action: ContentActions.ShowConfirmToast,
+        modId: job.modId,
+        message: tierReview.summary,
+      });
+    }
   }
 
   async deactivate(): Promise<void> {
