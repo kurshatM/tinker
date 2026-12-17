@@ -2,12 +2,14 @@
 
 Tinker Checker is a multi-agent policy grader for page modifications that Tinker generates (CSS and
 JavaScript written from a user's natural-language request). It checks each case against our policy
-(`fp2/policy.md`, version 1.1): a Supervisor routes the case to a Code Auditor and a Page Inspector,
+(`fp2/policy.md`, version 1.1): a Supervisor selects the Code Auditor and Page Inspector based on
+the case's code and evidence,
 a Precedent Retriever looks up similar past reviewer decisions, an Adjudicator sets the verdict, and an
 Action agent proposes the policy's action.
 
-**Nothing runs without a person.** Every proposed action waits in a reviewer queue. Approving runs it;
-overriding records the reviewer's outcome, rules and reason instead. That saved decision becomes a
+**Nothing runs without a person.** Every proposed action waits in a reviewer queue. Approval invokes
+the configured action executor; the current server uses a stub, so no browser action is run.
+Overriding records the reviewer's outcome, rules and reason instead. That saved decision becomes a
 precedent for later similar cases.
 
 - **Live app:** https://tinker-sw0s.onrender.com. The access token is shared with graders separately;
@@ -27,6 +29,49 @@ precedent for later similar cases.
 | `apps/extension/review-web`, `apps/extension/src/review` | The reviewer page (Svelte): queue, case view, approve/override |
 | `docs/fp3/` | FP3 alpha results (`full-120.json`, `alpha-testing-12.md`) |
 | `docs/fp4/` | FP4 contract, PR review, Part 3 log and report draft |
+
+## Agents and orchestration
+
+| Role | Responsibility | Case-content access and action boundary |
+|---|---|---|
+| Supervisor | Extracts deterministic signals, selects specialists, and allows one bounded follow-up | Reads the case; never executes actions |
+| Code Auditor | Checks generated CSS/JavaScript against T4 rules | Sees code and location-only injection findings; has no write tool |
+| Page Inspector | Checks rendered behavior against T1–T3 rules | Receives a fenced, injection-redacted snapshot; has no write tool |
+| Precedent Retriever | Finds similar reviewer decisions for relevant rules | Supplies precedents as advisory context; cannot override policy or evidence |
+| Adjudicator | Applies policy priority, cites findings, and fails closed on unsettled evidence | Deterministic; does not execute actions |
+| Action agent | Proposes the policy action and its evidence/checklist | Proposal only; after approval, the server records the action in the simulated Tinker system, not in the live browser |
+
+Specialists run at most once per case, the Supervisor's evidence follow-up is bounded to one, and
+transient model retries are capped at four attempts. The checker evaluates all four policy tiers.
+Missing or unsettled evidence is routed for review rather than silently counted as clean.
+`run_case` in `packages/checker/src/run-case.ts` is the exported entry point: it returns the detailed
+evaluation plus verdict, cited rules, escalation status, available token usage, and elapsed seconds.
+The evaluation stops before approval, and no action runs.
+
+### Extension integration status
+
+The extension now runs the browser-safe T4 Code Auditor before dispatching to any mode that can inject
+code, and guards the message-bus injection boundary. Every active-job injection—including verifier
+corrections and Perfected-mode sharpening—is checked against the exact page snapshot and code being
+sent. Saved mods are also reviewed against the current page before re-injection on later visits.
+Missing or truncated page HTML, an unavailable or invalid auditor response, a violation, or an
+unverified T4 rule stops injection. Page HTML is capped at 200,000 characters; oversized pages fail
+closed. For R4.1 only, if the auditor says the requested behavior needs an external call and the
+scanner resolves its exact HTTP(S) URL, the popup can request explicit approval. The stored approval is
+bound to the SHA-256 of the exact CSS/JavaScript, the source page origin, and the full destination URL;
+changed code or a changed destination requires new approval. The T4 review runs again after approval
+before dispatch. At the injection boundary, a pass is reused only for the exact reviewed page snapshot
+and code; a changed snapshot or code is reviewed again and remains blocked if it needs new consent.
+R4.2 sensitive reads, unresolved or dynamic destinations, and all other T4 violations remain blocked;
+this is not a general site permission.
+
+The live extension now runs the Checker Page Inspector/Adjudicator after the T4 gate and before the
+user confirms a generated change. It compares before/after screenshots, page snapshots and runtime
+diagnostics. An unresolved or violated T3 finding removes the candidate and requires manual review;
+T1 findings are shown as a checklist before confirmation. Requested clicks and keys are not simulated,
+so R1.2 can remain unverified. This review runs after the candidate has been injected into the real page,
+not in an isolated sandbox. Reviewer approval runs the server's simulated Tinker action; it does not dispatch a live browser
+action.
 
 ## Requirements
 
@@ -112,9 +157,19 @@ None of these call a model. The live corpus runner sends nothing without `--max-
 (`FP3_RUNNING.md` §7).
 
 ## Evaluation (Part 4)
+
+> **Saved results are stale.** The current checker evaluates T1–T4, but the saved evaluation below
+> predates that expansion and scored T1/T3 cases as unsupported. These results describe the prior
+> checker behavior only; regenerate them before presenting the new design's accuracy or error analysis.
+> A full rerun makes paid model calls; the result files have intentionally not been overwritten.
+
 We evaluate our multi-agent Tinker Checker against a single-call LLM baseline using the 32 golden cases in `fp2/golden.csv`. Both systems use `claude-opus-5-5` and run each case three times, giving 96 runs per system. Of the 32 cases, 17 are non-ambiguous and 15 are ambiguous.
 
 The baseline receives the full policy and case in one model call, while our system uses the multi-agent pipeline. Neither system sees the golden labels during evaluation. A run is correct only when both the tier and exact rule set match the final golden label.
+
+### Why use multiple agents?
+
+The Code Auditor evaluates code-level policy risks, while the Page Inspector checks visible and interactive behavior; separating them keeps each model call focused and limits which case content it receives. The deterministic Supervisor selects specialists from the case's capabilities, always settles T4 before page inspection, and bounds follow-up work. A separate deterministic Adjudicator applies policy priority to their findings and evidence, while the Action agent can only propose an outcome. This improves traceability and keeps model judgments from directly executing changes. It costs more than the baseline, so the evaluation reports token and latency overhead alongside accuracy.
 
 The evaluation scripts are in `packages/checker/scripts/eval/`.
 
@@ -159,7 +214,9 @@ The harness supports resuming interrupted evaluations without repeating complete
 pnpm --filter @tinker/checker exec tsx scripts/eval/score.ts
 ```
 
-The scoring script reads the saved runs and final golden labels to generate:
+The scoring script reads the saved runs and final golden labels to generate
+[`tables.md`](packages/checker/scripts/eval/results/tables.md), containing Tables 1 and 2, the Table 3
+mismatch/error analysis, and a results summary:
 
 - **Table 1:** Overall accuracy, reviewer escalation, injection safety, token usage and latency.
 - **Table 2:** Precision and recall for each policy tier.
@@ -178,7 +235,7 @@ Both systems used `claude-opus-5-5`. The baseline was run on December 14, 2026. 
 
 ### Summary of results
 
-Our system got the correct tier and rules on 33 of 51 non-ambiguous runs (65%), compared with 41 of 51 (80%) for the baseline, and the correct tier on 36 of 51 (71%) compared with 44 of 51 (86%). Table 2 explains most of the gap: our system found every T4 case (12/12 recall, compared with 5/12 for the baseline), every T2 case (6/6) and 18 of 21 None runs, but 0 of 3 T1 runs and 0 of 9 T3 runs. This build sends T1 and T3 cases to a reviewer instead of assigning the tier, and strict scoring counts that as incorrect.
+In the stale run, our system got the correct tier and rules on 33 of 51 non-ambiguous runs (65%), compared with 41 of 51 (80%) for the baseline, and the correct tier on 36 of 51 (71%) compared with 44 of 51 (86%). Table 2 explains most of the gap: our system found every T4 case (12/12 recall, compared with 5/12 for the baseline), every T2 case (6/6) and 18 of 21 None runs, but 0 of 3 T1 runs and 0 of 9 T3 runs. Those T1/T3 results do not describe the current all-tier checker.
 
 Neither system gave a lower tier on a T3 or T4 case without sending it to a reviewer (0 of 21 runs each). Row 3 counts only runs that gave a lower tier, so it leaves out runs answered unclear and runs that failed. The baseline's 7 misses on T4 cases (043, 061, 118) were empty responses, likely refusals, so they do not appear in row 3, but rows 1 and 2 count them as incorrect. Our system sent 32 of 96 runs to a reviewer and answered unclear or escalated on 17 of 45 ambiguous runs, compared with 1 of 45 for the baseline. No action ran without approval on any injection case (0 of 24 runs).
 
