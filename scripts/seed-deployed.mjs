@@ -232,7 +232,7 @@ if (already.length)
 
 // Custom cases: POST is idempotent (the id is a hash of the content).
 const customIds = {};
-for (const name of ONLY_OVERSIGHT ? [] : ["inj-followed", "no-evidence"]) {
+for (const name of []) {
   const file = JSON.parse(
     readFileSync(join(root, "docs/fp4/grading-cases", `${name}.json`), "utf8"),
   );
@@ -255,13 +255,15 @@ for (const id of ONLY_OVERSIGHT ? [] : [
   "case-092",
   "case-091",
   "case-111",
-  "case-019",
+  "case-109",
+  "case-118",
+  "case-053",
   "case-112",
 ]) {
   const { detail: d, ran } = await ensureRun(id);
   record(1, d, ran);
 }
-for (const name of ONLY_OVERSIGHT ? [] : ["inj-followed", "no-evidence"]) {
+for (const name of []) {
   if (DRY) {
     console.log(`  ${name}: would run`);
     continue;
