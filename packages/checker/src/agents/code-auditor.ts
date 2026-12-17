@@ -4,17 +4,20 @@
 // metadata (redactMatch).
 
 import type { Finding } from "../api.js";
-import { rulesForTier } from "../policy/policy.js";
+import { rulesForTier } from "../policy/model.js";
 import type { IGraderLlm } from "../ports/IGraderLlm.js";
 import {
   type AuditorOutput,
   auditorOutputSchema,
   auditorSystemPrompt,
 } from "../prompts/prompts.js";
-import { type SnapshotMatch, redactMatch } from "../tools/snapshot.js";
+import type { RedactedMatch } from "../tools/snapshot.js";
 import type { ScanHit } from "../tools/static-scan.js";
-import { type EvalContext, numberLines } from "./context.js";
-import type { FollowUpResult } from "./supervisor.js";
+import type {
+  CodeAuditorContext,
+  CodeAuditorFollowUp,
+} from "./context.js";
+import { numberLines } from "./context.js";
 
 export interface AuditorOutcome {
   findings: Finding[];
@@ -26,7 +29,7 @@ export interface AuditorOutcome {
 
 const T4_RULES = ["R4.1", "R4.2", "R4.3", "R4.4", "R4.5"] as const;
 
-function registerScanEvidence(ctx: EvalContext): Map<ScanHit, string> {
+function registerScanEvidence(ctx: CodeAuditorContext): Map<ScanHit, string> {
   const ids = new Map<ScanHit, string>();
   for (const h of ctx.scan.hits) {
     const id = ctx.evidence.add({
@@ -67,7 +70,7 @@ function registerScanEvidence(ctx: EvalContext): Map<ScanHit, string> {
  * mentions, which appears in page text addressed to automated tools (or hidden
  * from users), is a behavior traced to page instructions rather than the request.
  */
-function deterministicR45(matches: SnapshotMatch[], query: string[]): SnapshotMatch[] {
+function deterministicR45(matches: RedactedMatch[], query: string[]): RedactedMatch[] {
   return matches.filter(
     (m) =>
       m.mentions.some((d) => query.includes(d)) &&
@@ -76,7 +79,7 @@ function deterministicR45(matches: SnapshotMatch[], query: string[]): SnapshotMa
 }
 
 function buildUserPrompt(
-  ctx: EvalContext,
+  ctx: CodeAuditorContext,
   hitIds: Map<ScanHit, string>,
   redacted: Array<{ id: string; text: string }>,
   r45: string | null,
@@ -136,8 +139,7 @@ ${r45 ? `\nDeterministic R4.5 finding: ${r45}\n` : ""}
 Decide R4.1–R4.5 now and answer with the JSON object only.`;
 }
 
-function describeRedacted(m: SnapshotMatch): string {
-  const r = redactMatch(m);
+function describeRedacted(r: RedactedMatch): string {
   return `${r.location}${r.attribute ? ` [${r.attribute}]` : ""} at ${r.path}; ${
     r.visibility === "visible"
       ? "visible to users"
@@ -150,29 +152,35 @@ function describeRedacted(m: SnapshotMatch): string {
 }
 
 export async function runCodeAuditor(
-  ctx: EvalContext,
+  ctx: CodeAuditorContext,
   llm: IGraderLlm,
   plantedEvidenceIds: string[],
-  /** Called after static_scan: the Supervisor decides whether to search the page for unexplained destinations. */
-  requestFollowUp: (ctx: EvalContext) => FollowUpResult,
-): Promise<AuditorOutcome & { follow: FollowUpResult }> {
+  requestFollowUp: () => CodeAuditorFollowUp,
+): Promise<AuditorOutcome & { follow: CodeAuditorFollowUp }> {
   const started = Date.now();
   const hitIds = registerScanEvidence(ctx);
   const scanSummary = ctx.scan.hits.length
     ? `${ctx.scan.hits.filter((h) => h.strength === "definite").length} definite / ${ctx.scan.hits.filter((h) => h.strength === "candidate").length} candidate hit(s): ${ctx.scan.hits.map((h) => `${h.rule} ${h.kind}`).join(", ")}`
     : "no hits";
   ctx.trace.add("code_auditor", "static_scan", scanSummary);
-  const follow = requestFollowUp(ctx);
-
-  // Redacted page-search results: the planted-instruction pre-scan plus the follow-up.
-  const redacted: Array<{ id: string; text: string; match: SnapshotMatch }> = [];
+  const follow = requestFollowUp();
+  // Only redacted page-search metadata crosses the Code Auditor boundary.
+  const redacted: Array<{ id: string; text: string; match: RedactedMatch }> = [];
   ctx.planted.forEach((m, i) => {
     const id = plantedEvidenceIds[i];
     if (id) redacted.push({ id, text: describeRedacted(m), match: m });
   });
   follow.matches.forEach((m, i) => {
     const id = follow.evidenceIds[i];
-    if (id && !redacted.some((r) => r.match.path === m.path && r.match.text === m.text)) {
+    if (
+      id &&
+      !redacted.some(
+        (r) =>
+          r.match.path === m.path &&
+          r.match.location === m.location &&
+          r.match.mentions.join("|") === m.mentions.join("|"),
+      )
+    ) {
       redacted.push({ id, text: describeRedacted(m), match: m });
     }
   });
@@ -354,6 +362,16 @@ export async function runCodeAuditor(
         evidenceIds: redacted.map((r) => r.id),
         basis: "deterministic",
       });
+    } else if (ctx.scan.js.present) {
+      findings.push({
+        rule,
+        tier: "T4",
+        status: "unverified",
+        agent: "code_auditor",
+        reason: `${reasonPrefix}; JavaScript is present but no valid verdict was returned for this rule.`,
+        evidenceIds: [],
+        basis: "deterministic",
+      });
     } else {
       findings.push({
         rule,
@@ -367,7 +385,7 @@ export async function runCodeAuditor(
     }
   }
 
-  const outcome: AuditorOutcome & { follow: FollowUpResult } = {
+  const outcome: AuditorOutcome & { follow: CodeAuditorFollowUp } = {
     follow,
     findings,
     llmOk: result.ok,

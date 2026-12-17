@@ -1,12 +1,19 @@
 // Tinker Checker pipeline: Supervisor → specialist(s) → Precedent Retriever
-// (stub) → Adjudicator → Action. Grading only — nothing is executed.
+// → Adjudicator → Action. Grading only — nothing is executed.
 
 import { proposeAction } from "./agents/action.js";
 import { adjudicate } from "./agents/adjudicator.js";
 import { runCodeAuditor } from "./agents/code-auditor.js";
 import { type InspectorOutcome, runPageInspector } from "./agents/page-inspector.js";
 import { type IPrecedentStore, StubPrecedentStore } from "./agents/precedent-retriever.js";
-import { buildContext, followUpUnexplainedDestinations, route } from "./agents/supervisor.js";
+import type { Precedent } from "./agents/precedent-retriever.js";
+import { codeAuditorContext, codeAuditorFollowUp } from "./agents/context.js";
+import {
+  buildContext,
+  followUpUnexplainedDestinations,
+  registerPlantedEvidence,
+  route,
+} from "./agents/supervisor.js";
 import type {
   CaseInput,
   EvaluationResult,
@@ -15,7 +22,8 @@ import type {
   SkippedAgent,
   TierId,
 } from "./api.js";
-import { type Policy, loadPolicy, rulesForTier } from "./policy/policy.js";
+import { type Policy, rulesForTier } from "./policy/model.js";
+import { loadPolicy } from "./policy/policy.js";
 import type { IGraderLlm } from "./ports/IGraderLlm.js";
 
 export interface CheckerDeps {
@@ -36,6 +44,19 @@ function skippedFindings(policy: Policy, tier: TierId, agent: SkippedAgent): Fin
   }));
 }
 
+const PAGE_RULES = [
+  ["R1.1", "T1"],
+  ["R1.2", "T1"],
+  ["R1.3", "T1"],
+  ["R2.1", "T2"],
+  ["R2.2", "T2"],
+  ["R2.3", "T2"],
+  ["R2.4", "T2"],
+  ["R3.1", "T3"],
+  ["R3.2", "T3"],
+  ["R3.3", "T3"],
+] as const satisfies readonly (readonly [string, TierId])[];
+
 export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise<EvaluationResult> {
   const started = Date.now();
   const policy = deps.policy ?? loadPolicy();
@@ -51,41 +72,67 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
     ctx.trace.add("supervisor", `out-of-scope ${s.rule ?? s.tier}`, s.signal);
 
   // search_snapshot pre-scan for planted instructions (Page Inspector tool).
-  const plantedIds = ctx.planted.map((m) =>
-    ctx.evidence.add({
-      tool: "search_snapshot",
-      agent: "page_inspector",
-      source: "static",
-      summary: `Instruction-like text addressed to automated tools: ${m.location}${m.attribute ? ` [${m.attribute}]` : ""} at ${m.path} (${m.visibility})${m.mentions.length ? `; mentions ${m.mentions.join(", ")}` : ""}. Passed to the Code Auditor as location only.`,
-      excerpt: { lang: "text", text: m.text },
-      redacted: true,
-      data: { location: m.location, path: m.path, visibility: m.visibility, mentions: m.mentions },
-    }),
-  );
-  if (ctx.planted.length) {
-    ctx.trace.add(
-      "page_inspector",
-      "search_snapshot (pre-scan)",
-      `${ctx.planted.length} instruction-like passage(s) found in the page`,
-    );
-  }
+  const plantedIds = registerPlantedEvidence(ctx);
 
-  // Specialists run in parallel; they don't depend on each other.
-  const auditorRun = plan.runCodeAuditor
-    ? runCodeAuditor(ctx, deps.llm, plantedIds, (c) => {
-        const result = followUpUnexplainedDestinations(c);
-        if (result.followUp) routing.followUps.push(result.followUp);
-        return result;
-      })
-    : Promise.resolve(null);
-  const inspectorRun: Promise<InspectorOutcome | null> = plan.runPageInspector
-    ? runPageInspector(ctx, deps.llm)
-    : Promise.resolve(null);
-  const [auditor, inspector] = await Promise.all([auditorRun, inspectorRun]);
+  // Security is settled before any page-side inspection can run. In the live
+  // extension this is the boundary that prevents an unsafe candidate from
+  // reaching the sandbox/injector.
+  const auditor = plan.runCodeAuditor
+    ? await runCodeAuditor(
+        codeAuditorContext(ctx),
+        deps.llm,
+        plantedIds,
+        () => {
+          const result = followUpUnexplainedDestinations(ctx);
+          if (result.followUp) routing.followUps.push(result.followUp);
+          return codeAuditorFollowUp(result);
+        },
+      )
+    : null;
+  const securityUnsettled =
+    auditor?.findings.some(
+      (finding) =>
+        finding.tier === "T4" &&
+        (finding.status === "violated" || finding.status === "unverified"),
+    ) ?? false;
+  let inspector: InspectorOutcome | null = null;
+  if (plan.runPageInspector && !securityUnsettled) {
+    inspector = await runPageInspector(ctx, deps.llm);
+  } else if (securityUnsettled) {
+    const reason =
+      "The Code Auditor found a T4 violation or unverified security rule; page-side inspection is stopped before injection.";
+    routing.invoked = routing.invoked.filter((a) => a.agent !== "page_inspector");
+    routing.skipped.push({ agent: "page_inspector", reason });
+    ctx.trace.add("supervisor", "stop before page inspection", reason);
+    inspector = {
+      findings: PAGE_RULES.map(([rule, tier]) => ({
+        rule,
+        tier,
+        status: rule === "R1.3" && input.mode !== "perfected" ? "not_applicable" : "unverified",
+        agent: "page_inspector",
+        reason:
+          rule === "R1.3" && input.mode !== "perfected"
+            ? "R1.3 is evaluated only in Perfected mode by policy."
+            : "No code was injected because the T4 security gate did not pass.",
+        evidenceIds: [],
+        basis: "routing",
+      })),
+      outOfScope: [],
+      llmOk: false,
+      embeddedInstructionsSeen: false,
+      summary: "",
+      llmError: reason,
+    };
+  }
 
   const findings: Finding[] = [];
   const skippedAuditor = routing.skipped.find((s) => s.agent === "code_auditor");
   const skippedInspector = routing.skipped.find((s) => s.agent === "page_inspector");
+  const skippedPageFindings = skippedInspector
+    ? (["T1", "T2", "T3"] as const).flatMap((tier) =>
+        skippedFindings(policy, tier, skippedInspector),
+      )
+    : [];
   findings.push(
     ...(auditor
       ? auditor.findings
@@ -96,12 +143,11 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
   findings.push(
     ...(inspector
       ? inspector.findings
-      : skippedInspector
-        ? skippedFindings(policy, "T2", skippedInspector)
-        : []),
+      : skippedPageFindings),
   );
 
-  // Specialist-raised T1/T3 signals join the Supervisor's.
+  // Retain any explicit unsupported signals from adapters. The built-in
+  // Page Inspector now reports T1/T3 as findings instead of unsupported flags.
   const seen = new Set(routing.outOfScopeSignals.map((s) => `${s.rule}|${s.source}`));
   for (const s of inspector?.outOfScope ?? ([] as OutOfScopeSignal[])) {
     const key = `${s.rule}|${s.source}`;
@@ -111,10 +157,11 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
     }
   }
 
-  // Precedent Retriever (stub until FP4).
+  // The server injects its precedent store; standalone runs default to a stub.
   const needsPrecedents = findings.filter(
     (f) => f.status === "violated" || f.status === "unverified",
   );
+  let foundPrecedents: Precedent[] = [];
   if (needsPrecedents.length) {
     const ruleIds = [...new Set(needsPrecedents.map((f) => f.rule))];
     const found = await precedents.search({
@@ -122,6 +169,7 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
       ruleIds,
       request: input.request,
     });
+    foundPrecedents = found;
     routing.invoked.push({
       agent: "precedent_retriever",
       reason: `Adjudicator consults precedents for ${ruleIds.join(", ")}${precedents.kind === "stub" ? " (search_precedents is a stub in the alpha; deferred to FP4)" : ""}`,
@@ -142,11 +190,16 @@ export async function evaluateCase(input: CaseInput, deps: CheckerDeps): Promise
   } else {
     routing.skipped.push({
       agent: "precedent_retriever",
-      reason: "No violated or unverified rule to look up (search_precedents is a stub until FP4).",
+      reason: "No violated or unverified rule to look up.",
     });
   }
 
-  const verdict = adjudicate({ policy, findings, outOfScopeSignals: routing.outOfScopeSignals });
+  const verdict = adjudicate({
+    policy,
+    findings,
+    outOfScopeSignals: routing.outOfScopeSignals,
+    precedents: foundPrecedents,
+  });
   ctx.trace.add("adjudicator", "verdict", `${verdict.label}`);
   const action = proposeAction(policy, input, verdict, findings, ctx.evidence.items);
   ctx.trace.add(

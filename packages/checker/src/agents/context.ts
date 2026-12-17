@@ -1,10 +1,24 @@
 // Per-evaluation context shared by the agents: the case, policy, scanned
 // artifacts, an evidence registry with stable ids, and the trace log.
 
-import type { AgentName, CaseInput, EvidenceItem, ToolName, TraceStep } from "../api.js";
-import type { Policy } from "../policy/policy.js";
-import type { Snapshot, SnapshotMatch } from "../tools/snapshot.js";
+import type {
+  AgentName,
+  CaseInput,
+  EvidenceItem,
+  FollowUp,
+  ToolName,
+  TraceStep,
+} from "../api.js";
+import type { Policy } from "../policy/model.js";
+import {
+  redactMatch,
+  type RedactedMatch,
+  type Snapshot,
+  type SnapshotMatch,
+} from "../tools/snapshot.js";
 import type { StaticScan } from "../tools/static-scan.js";
+
+export const MAX_PAGE_INSPECTOR_TOOL_CALLS = 12;
 
 const PREFIX: Record<ToolName, string> = {
   static_scan: "scan",
@@ -59,6 +73,69 @@ export interface EvalContext {
   targetSelectors: string[];
   evidence: EvidenceLog;
   trace: TraceLog;
+  pageToolCalls: number;
+}
+
+export interface CodeAuditorContext {
+  input: Pick<CaseInput, "request" | "mode" | "css" | "js">;
+  policy: Policy;
+  pageOrigin: string | null;
+  scan: StaticScan;
+  planted: RedactedMatch[];
+  evidence: Pick<EvidenceLog, "add">;
+  trace: Pick<TraceLog, "add">;
+}
+
+export interface CodeAuditorFollowUp {
+  followUp: FollowUp | null;
+  matches: RedactedMatch[];
+  evidenceIds: string[];
+}
+
+export function codeAuditorContext(ctx: EvalContext): CodeAuditorContext {
+  return {
+    input: {
+      request: ctx.input.request,
+      mode: ctx.input.mode,
+      css: ctx.input.css,
+      js: ctx.input.js,
+    },
+    policy: ctx.policy,
+    pageOrigin: ctx.pageOrigin,
+    scan: ctx.scan,
+    planted: ctx.planted.map(redactMatch),
+    evidence: { add: (item) => ctx.evidence.add(item) },
+    trace: { add: (...args) => ctx.trace.add(...args) },
+  };
+}
+
+export function codeAuditorFollowUp(result: {
+  followUp: FollowUp | null;
+  matches: SnapshotMatch[];
+  evidenceIds: string[];
+}): CodeAuditorFollowUp {
+  return {
+    followUp: result.followUp,
+    matches: result.matches.map(redactMatch),
+    evidenceIds: result.evidenceIds,
+  };
+}
+
+export function consumePageInspectorToolCall(
+  ctx: EvalContext,
+  tool: "search_snapshot" | "hit_test",
+): boolean {
+  if (ctx.pageToolCalls >= MAX_PAGE_INSPECTOR_TOOL_CALLS) {
+    ctx.trace.add(
+      "supervisor",
+      "Page Inspector tool limit",
+      `Stopped before ${tool}; maximum ${MAX_PAGE_INSPECTOR_TOOL_CALLS} calls reached.`,
+      false,
+    );
+    return false;
+  }
+  ctx.pageToolCalls++;
+  return true;
 }
 
 /** Prefixes each line with its number, for code shown to a model. */

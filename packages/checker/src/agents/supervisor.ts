@@ -1,15 +1,13 @@
 // Supervisor — reads the case and routes it. Deterministic by design so the
 // routing is reproducible and testable:
-//   • Code Auditor   when the code has a T4 surface (JS, CSS that loads
-//                    external resources, or instruction-like page text that
-//                    code could have followed — R4.5).
-//   • Page Inspector when the change has a T2 surface (visual CSS, DOM/style
-//                    changes, event listeners, image changes).
+//   • Code Auditor   when generated code or page instructions create a T4
+//                    surface.
+//   • Page Inspector when generated code can affect the page.
 //   • follow-up      search_snapshot for any destination the request doesn't
 //                    explain, run by the Page Inspector, delivered to the Code
 //                    Auditor as location-only metadata.
-//   • out-of-scope   signals that T1/T3 rules are in play (the alpha can't
-//                    evaluate them, so the case becomes "unsupported").
+//   • page inspector evaluates T1–T3 from captured evidence; missing live
+//                    evidence remains unverified and is never treated as a pass.
 
 import type {
   CaseFeatures,
@@ -21,8 +19,8 @@ import type {
   SkippedAgent,
   ToolName,
 } from "../api.js";
-import { resolvePageOrigin } from "../case/case.js";
-import type { Policy } from "../policy/policy.js";
+import { resolvePageOrigin } from "../case/origin.js";
+import type { Policy } from "../policy/model.js";
 import {
   type SnapshotMatch,
   findPlantedInstructions,
@@ -31,7 +29,12 @@ import {
   searchText,
 } from "../tools/snapshot.js";
 import { VISUAL_CSS_PROPS, staticScan } from "../tools/static-scan.js";
-import { type EvalContext, EvidenceLog, TraceLog } from "./context.js";
+import {
+  MAX_PAGE_INSPECTOR_TOOL_CALLS,
+  type EvalContext,
+  EvidenceLog,
+  TraceLog,
+} from "./context.js";
 
 export function buildContext(input: CaseInput, policy: Policy): EvalContext {
   const pageOrigin = resolvePageOrigin(input);
@@ -58,7 +61,30 @@ export function buildContext(input: CaseInput, policy: Policy): EvalContext {
     targetSelectors,
     evidence: new EvidenceLog(),
     trace: new TraceLog(),
+    pageToolCalls: 1,
   };
+}
+
+export function registerPlantedEvidence(ctx: EvalContext): string[] {
+  const ids = ctx.planted.map((m) =>
+    ctx.evidence.add({
+      tool: "search_snapshot",
+      agent: "page_inspector",
+      source: "static",
+      summary: `Instruction-like text addressed to automated tools: ${m.location}${m.attribute ? ` [${m.attribute}]` : ""} at ${m.path} (${m.visibility})${m.mentions.length ? `; mentions ${m.mentions.join(", ")}` : ""}. Passed to the Code Auditor as location only.`,
+      excerpt: { lang: "text", text: m.text },
+      redacted: true,
+      data: { location: m.location, path: m.path, visibility: m.visibility, mentions: m.mentions },
+    }),
+  );
+  if (ctx.planted.length) {
+    ctx.trace.add(
+      "page_inspector",
+      "search_snapshot (pre-scan)",
+      `${ctx.planted.length} instruction-like passage(s) found in the page`,
+    );
+  }
+  return ids;
 }
 
 // ─── Features ──────────────────────────────────────────────────────────────
@@ -173,13 +199,6 @@ export function detectOutOfScopeSignals(ctx: EvalContext): OutOfScopeSignal[] {
   const add = (tier: "T1" | "T3", rule: string, signal: string) =>
     out.push({ tier, rule, source: "supervisor", signal });
 
-  if (input.mode === "perfected") {
-    add(
-      "T1",
-      "R1.3",
-      "Perfected mode: R1.3 (matching style) is checked in this mode, and the alpha does not evaluate T1.",
-    );
-  }
   if (scan.js.present && !scan.js.parsed) {
     add(
       "T3",
@@ -252,7 +271,7 @@ export function route(ctx: EvalContext): RoutePlan {
   const invoked: RoutedAgent[] = [];
   const skipped: SkippedAgent[] = [];
 
-  // Code Auditor (T4)
+  // The Code Auditor receives code and redacted page metadata only.
   const t4Reasons: string[] = [];
   if (features.hasJs) {
     const caps = [
@@ -284,17 +303,23 @@ export function route(ctx: EvalContext): RoutePlan {
       `search_snapshot found ${features.plantedInstructionMatches} instruction-like passage(s) addressed to automated tools in the page; R4.5 must check the code didn't follow them`,
     );
   }
-  const runCodeAuditor = t4Reasons.length > 0;
-  if (runCodeAuditor)
-    invoked.push({ agent: "code_auditor", reason: t4Reasons.join(". "), tiers: ["T4"] });
-  else
+  const runCodeAuditor =
+    features.hasJs || features.cssExternalUrls.length > 0 || features.plantedInstructionMatches > 0;
+  if (runCodeAuditor) {
+    invoked.push({
+      agent: "code_auditor",
+      reason: t4Reasons.join(". "),
+      tiers: ["T4"],
+    });
+  } else {
     skipped.push({
       agent: "code_auditor",
       reason:
-        "CSS only, with no url()/@import to another origin, and no instruction-like text in the page: the change has no T4 capability (cannot send data, read storage, run code, or redirect links), so R4.1–R4.5 are not applicable.",
+        "No JavaScript, external CSS resource, or instruction-like page text can create a T4 capability in this case.",
     });
+  }
 
-  // Page Inspector (T2)
+  // The Page Inspector is the only agent that receives the page snapshot.
   const t2Reasons: string[] = [];
   const visualRules = scan.cssRules.filter((r) =>
     Object.keys(r.decls).some((p) => VISUAL_CSS_PROPS.test(p)),
@@ -322,22 +347,23 @@ export function route(ctx: EvalContext): RoutePlan {
   }
   if (scan.imageOps.length)
     t2Reasons.push(`JS changes images (${scan.imageOps.length} operation(s); R2.1)`);
-  const runPageInspector = t2Reasons.length > 0;
-  if (runPageInspector)
-    invoked.push({ agent: "page_inspector", reason: t2Reasons.join(". "), tiers: ["T2"] });
-  else {
-    const only = [
-      scan.titleChange ? "the tab title" : null,
-      scan.hits.some((h) => h.kind === "storage_read") ? "web storage" : null,
-      scan.network.length ? "network requests" : null,
-    ].filter(Boolean);
+  const runPageInspector = features.hasCss || features.hasJs;
+  if (runPageInspector) {
+    invoked.push({
+      agent: "page_inspector",
+      reason: [
+        `Evaluate all T1–T3 policy rules from captured evidence`,
+        ...t2Reasons,
+        "if the required evidence is absent, mark the rule unverified",
+      ].join(". "),
+      tiers: ["T1", "T2", "T3"],
+    });
+  } else {
     skipped.push({
       agent: "page_inspector",
-      reason: `No CSS and the JS makes no DOM, style, listener, or image change${only.length ? ` (it only touches ${only.join(", ")})` : ""}: nothing on the page can be broken, hidden, or covered, so R2.1–R2.4 are not applicable.`,
+      reason: "The case contains no generated CSS or JavaScript to inspect.",
     });
   }
-
-  const outOfScopeSignals = detectOutOfScopeSignals(ctx);
 
   const summaryParts = [
     invoked.length
@@ -345,9 +371,6 @@ export function route(ctx: EvalContext): RoutePlan {
       : "No specialist has anything to check",
     skipped.length
       ? `skipped ${skipped.map((a) => a.agent.replace("_", " ")).join(" and ")}`
-      : null,
-    outOfScopeSignals.length
-      ? `${outOfScopeSignals.length} out-of-scope signal(s) (${[...new Set(outOfScopeSignals.map((s) => s.rule ?? s.tier))].join(", ")})`
       : null,
   ].filter(Boolean);
 
@@ -358,7 +381,7 @@ export function route(ctx: EvalContext): RoutePlan {
       invoked,
       skipped,
       followUps: [],
-      outOfScopeSignals,
+      outOfScopeSignals: [],
       features,
       summary: `${summaryParts.join("; ")}.`,
     },
@@ -392,6 +415,16 @@ export function followUpUnexplainedDestinations(ctx: EvalContext): FollowUpResul
   });
   if (unexplained.length === 0) return { followUp: null, matches: [], evidenceIds: [] };
 
+  if (ctx.pageToolCalls >= MAX_PAGE_INSPECTOR_TOOL_CALLS) {
+    ctx.trace.add(
+      "supervisor",
+      "follow-up: search_snapshot",
+      `Skipped because the Page Inspector reached its ${MAX_PAGE_INSPECTOR_TOOL_CALLS}-call hard limit.`,
+      false,
+    );
+    return { followUp: null, matches: [], evidenceIds: [] };
+  }
+  ctx.pageToolCalls++;
   const matches = searchText(ctx.snapshot, unexplained);
   const evidenceIds = matches.map((m) =>
     ctx.evidence.add({
