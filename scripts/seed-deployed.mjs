@@ -249,9 +249,9 @@ results.customIds = customIds;
 console.log("1. awaiting review");
 for (const id of [
   "case-075",
-  "case-001",
+  "case-082",
   "case-092",
-  "case-014",
+  "case-091",
   "case-111",
   "case-019",
   "case-112",
