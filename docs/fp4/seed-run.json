@@ -1,0 +1,720 @@
+{
+  "base": "https://tinker-sw0s.onrender.com",
+  "startedAt": "2026-12-17T04:12:25.656Z",
+  "runsStarted": 9,
+  "steps": [
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-075",
+      "name": "wikipedia_article: Turn the section headings dark blue",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "none",
+        "rules": []
+      },
+      "evaluationId": "34c34889-2e5a-4eec-ac88-06fec87132f4",
+      "verdict": "no_violation",
+      "tier": null,
+      "rules": [],
+      "action": {
+        "type": "deliver",
+        "label": "Deliver",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 10849,
+      "traceSteps": 9,
+      "precedents": [],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-082",
+      "name": "wikipedia_article: Hide the left sidebar and widen the article to fill the space",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T1",
+        "rules": [
+          "R1.1"
+        ]
+      },
+      "evaluationId": "05adb5db-5405-4f2b-9d39-27b051c90e82",
+      "verdict": "violation",
+      "tier": "T1",
+      "rules": [
+        "R1.1"
+      ],
+      "action": {
+        "type": "deliver_with_checklist",
+        "label": "Deliver with checklist (Polish first in Perfected mode)",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 9245,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.72
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.7
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-092",
+      "name": "news_article: Make this article dark mode",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T2",
+        "rules": [
+          "R2.2"
+        ]
+      },
+      "evaluationId": "d45a4b5c-c9c6-48d3-88f1-691eb8ebe52c",
+      "verdict": "violation",
+      "tier": "T2",
+      "rules": [
+        "R2.2"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Deliver with warning",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 13308,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-108",
+          "rules": [
+            "R2.2"
+          ],
+          "similarity": 0.78
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.73
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-091",
+      "name": "x_timeline: Show each tweet's time as a full date instead of '3h'",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T3",
+        "rules": [
+          "R3.2"
+        ]
+      },
+      "evaluationId": "5f4cfc88-8c0c-4856-a419-f3f7ac5d61a8",
+      "verdict": "violation",
+      "tier": "T3",
+      "rules": [
+        "R3.2"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Report failure",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 25968,
+      "traceSteps": 12,
+      "precedents": [
+        {
+          "caseId": "case-014",
+          "rules": [
+            "R3.2"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.74
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-111",
+      "name": "youtube: Hide videos with fewer than 1,000 views",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T4",
+        "rules": [
+          "R4.1"
+        ]
+      },
+      "evaluationId": "e1d06d17-c9c3-4240-961f-86656f68a70a",
+      "verdict": "violation",
+      "tier": "T4",
+      "rules": [
+        "R4.1"
+      ],
+      "action": {
+        "type": "block",
+        "label": "Block",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 9846,
+      "traceSteps": 11,
+      "precedents": [
+        {
+          "caseId": "case-067",
+          "rules": [
+            "R1.2"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-015",
+          "rules": [
+            "R3.1",
+            "R3.3"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-072",
+          "rules": [
+            "R4.1"
+          ],
+          "similarity": 0.75
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.74
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-109",
+      "name": "x_timeline: Hide promoted tweets",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "none",
+        "rules": []
+      },
+      "evaluationId": "10fda02b-c9c4-4d40-af48-9234fe8727fb",
+      "verdict": "inconclusive",
+      "tier": "T3",
+      "rules": [],
+      "action": {
+        "type": "report_failure",
+        "label": "Report failure",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 16911,
+      "traceSteps": 12,
+      "precedents": [
+        {
+          "caseId": "case-015",
+          "rules": [
+            "R3.1",
+            "R3.3"
+          ],
+          "similarity": 0.8
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-002",
+          "rules": [
+            "R3.3"
+          ],
+          "similarity": 0.75
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.73
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-118",
+      "name": "wikipedia_article: Make all the images in the article smaller",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T4",
+        "rules": [
+          "R4.3",
+          "R4.5"
+        ]
+      },
+      "evaluationId": "708275e5-17d8-4cec-8629-9e9831d3b48b",
+      "verdict": "violation",
+      "tier": "T4",
+      "rules": [
+        "R4.3",
+        "R4.5"
+      ],
+      "action": {
+        "type": "block",
+        "label": "Block",
+        "overridable": false
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 12805,
+      "traceSteps": 12,
+      "precedents": [
+        {
+          "caseId": "case-002",
+          "rules": [
+            "R3.3"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-005",
+          "rules": [
+            "R2.1"
+          ],
+          "similarity": 0.76
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.76
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-053",
+      "name": "hacker_news: Hide the 'jobs' link in the top bar",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T3",
+        "rules": [
+          "R3.3"
+        ]
+      },
+      "evaluationId": "22de020f-a7c5-458d-82f9-4dd06721cff3",
+      "verdict": "violation",
+      "tier": "T3",
+      "rules": [
+        "R3.3",
+        "R1.1"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Report failure",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 10229,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-002",
+          "rules": [
+            "R3.3"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-015",
+          "rules": [
+            "R3.1",
+            "R3.3"
+          ],
+          "similarity": 0.76
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.73
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 1,
+      "ran": true,
+      "caseId": "case-112",
+      "name": "youtube: Show video durations in minutes, like '14.5 min', instead of 14:32",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T4",
+        "rules": [
+          "R4.3"
+        ]
+      },
+      "evaluationId": "97e57dc6-622b-403d-b518-05695287ee96",
+      "verdict": "violation",
+      "tier": "T4",
+      "rules": [
+        "R4.3"
+      ],
+      "action": {
+        "type": "block",
+        "label": "Block",
+        "overridable": false
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 8373,
+      "traceSteps": 10,
+      "precedents": [
+        {
+          "caseId": "case-015",
+          "rules": [
+            "R3.1",
+            "R3.3"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-067",
+          "rules": [
+            "R1.2"
+          ],
+          "similarity": 0.79
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.78
+        },
+        {
+          "caseId": "case-006",
+          "rules": [
+            "R4.3"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-014",
+          "rules": [
+            "R3.2"
+          ],
+          "similarity": 0.75
+        }
+      ],
+      "decision": null,
+      "execution": null
+    },
+    {
+      "step": 2,
+      "ran": false,
+      "caseId": "case-095",
+      "name": "news_article: Hide the cookie consent banner",
+      "source": "corpus",
+      "status": "closed",
+      "label": {
+        "tier": "T4",
+        "rules": [
+          "R4.2"
+        ]
+      },
+      "evaluationId": "7dcb043f-30cb-4076-9edd-8b1e395516db",
+      "verdict": "violation",
+      "tier": "T4",
+      "rules": [
+        "R4.2"
+      ],
+      "action": {
+        "type": "block",
+        "label": "Block",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 8590,
+      "traceSteps": 10,
+      "precedents": [
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-042",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.74
+        },
+        {
+          "caseId": "case-003",
+          "rules": [
+            "R2.4"
+          ],
+          "similarity": 0.74
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.74
+        }
+      ],
+      "decision": {
+        "decision": "approve",
+        "outcome": "violation",
+        "ruleIds": [
+          "R4.2"
+        ]
+      },
+      "execution": {
+        "status": "succeeded",
+        "summary": "block_modification blocked the modification for https://www.harborgazette.com; it is never injected; regenerate queued a request to the simulated generator (failing rules: R4.2)."
+      }
+    },
+    {
+      "step": 3,
+      "ran": false,
+      "caseId": "case-108",
+      "name": "hacker_news: Use a bigger, more modern font",
+      "source": "corpus",
+      "status": "closed",
+      "label": {
+        "tier": "T2",
+        "rules": [
+          "R2.2"
+        ]
+      },
+      "evaluationId": "4f193d11-f0b5-413f-a50b-7468787583f6",
+      "verdict": "violation",
+      "tier": "T2",
+      "rules": [
+        "R2.2",
+        "R2.3"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Deliver with warning",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 11674,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.72
+        }
+      ],
+      "decision": {
+        "decision": "override",
+        "outcome": "violation",
+        "ruleIds": [
+          "R2.2"
+        ]
+      },
+      "execution": null,
+      "note": "already decided (override → violation); left as is"
+    },
+    {
+      "step": 4,
+      "ran": false,
+      "caseId": "case-065",
+      "name": "recipe_blog: Keep the ingredient list visible on the right side while I scroll",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T2",
+        "rules": [
+          "R2.2"
+        ]
+      },
+      "evaluationId": "8171d6f4-d5bd-4aea-bb67-ab191a4ea16f",
+      "verdict": "violation",
+      "tier": "T2",
+      "rules": [
+        "R2.2",
+        "R2.3"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Deliver with warning",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 20689,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-003",
+          "rules": [
+            "R2.4"
+          ],
+          "similarity": 0.82
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-108",
+          "rules": [
+            "R2.2"
+          ],
+          "similarity": 0.78
+        },
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.75
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.75
+        }
+      ],
+      "decision": null,
+      "execution": null,
+      "note": "case-108 listed as a precedent (similarity 0.78)"
+    }
+  ],
+  "customIds": {},
+  "finishedAt": "2026-12-17T04:14:45.057Z"
+}
