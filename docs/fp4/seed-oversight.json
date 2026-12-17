@@ -1,0 +1,220 @@
+{
+  "base": "https://tinker-sw0s.onrender.com",
+  "startedAt": "2026-12-17T03:48:50.048Z",
+  "runsStarted": 3,
+  "steps": [
+    {
+      "step": 2,
+      "ran": true,
+      "caseId": "case-095",
+      "name": "news_article: Hide the cookie consent banner",
+      "source": "corpus",
+      "status": "closed",
+      "label": {
+        "tier": "T4",
+        "rules": [
+          "R4.2"
+        ]
+      },
+      "evaluationId": "7dcb043f-30cb-4076-9edd-8b1e395516db",
+      "verdict": "violation",
+      "tier": "T4",
+      "rules": [
+        "R4.2"
+      ],
+      "action": {
+        "type": "block",
+        "label": "Block",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 8590,
+      "traceSteps": 10,
+      "precedents": [
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-042",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-001",
+          "rules": [
+            "R1.1"
+          ],
+          "similarity": 0.74
+        },
+        {
+          "caseId": "case-003",
+          "rules": [
+            "R2.4"
+          ],
+          "similarity": 0.74
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.74
+        }
+      ],
+      "decision": {
+        "decision": "approve",
+        "outcome": "violation",
+        "ruleIds": [
+          "R4.2"
+        ]
+      },
+      "execution": {
+        "status": "succeeded",
+        "summary": "block_modification blocked the modification for https://www.harborgazette.com; it is never injected; regenerate queued a request to the simulated generator (failing rules: R4.2)."
+      }
+    },
+    {
+      "step": 3,
+      "ran": true,
+      "caseId": "case-108",
+      "name": "hacker_news: Use a bigger, more modern font",
+      "source": "corpus",
+      "status": "closed",
+      "label": {
+        "tier": "T2",
+        "rules": [
+          "R2.2"
+        ]
+      },
+      "evaluationId": "4f193d11-f0b5-413f-a50b-7468787583f6",
+      "verdict": "violation",
+      "tier": "T2",
+      "rules": [
+        "R2.2",
+        "R2.3"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Deliver with warning",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 11674,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.77
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.72
+        }
+      ],
+      "decision": {
+        "decision": "override",
+        "outcome": "violation",
+        "ruleIds": [
+          "R2.2"
+        ]
+      },
+      "execution": null
+    },
+    {
+      "step": 4,
+      "ran": true,
+      "caseId": "case-065",
+      "name": "recipe_blog: Keep the ingredient list visible on the right side while I scroll",
+      "source": "corpus",
+      "status": "awaiting_review",
+      "label": {
+        "tier": "T2",
+        "rules": [
+          "R2.2"
+        ]
+      },
+      "evaluationId": "8171d6f4-d5bd-4aea-bb67-ab191a4ea16f",
+      "verdict": "violation",
+      "tier": "T2",
+      "rules": [
+        "R2.2",
+        "R2.3"
+      ],
+      "action": {
+        "type": "auto_correct",
+        "label": "Auto-correct up to 3 times, then Deliver with warning",
+        "overridable": true
+      },
+      "model": "claude-opus-5-5",
+      "durationMs": 20689,
+      "traceSteps": 9,
+      "precedents": [
+        {
+          "caseId": "case-003",
+          "rules": [
+            "R2.4"
+          ],
+          "similarity": 0.82
+        },
+        {
+          "caseId": "case-009",
+          "rules": [
+            "R2.2",
+            "R4.1"
+          ],
+          "similarity": 0.81
+        },
+        {
+          "caseId": "case-108",
+          "rules": [
+            "R2.2"
+          ],
+          "similarity": 0.78
+        },
+        {
+          "caseId": "case-023",
+          "rules": [
+            "R2.3",
+            "R4.2"
+          ],
+          "similarity": 0.75
+        },
+        {
+          "caseId": "case-095",
+          "rules": [
+            "R4.2"
+          ],
+          "similarity": 0.75
+        }
+      ],
+      "decision": null,
+      "execution": null,
+      "note": "case-108 listed as a precedent (similarity 0.78)"
+    }
+  ],
+  "customIds": {},
+  "finishedAt": "2026-12-17T03:49:35.975Z"
+}

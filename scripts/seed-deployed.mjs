@@ -30,6 +30,8 @@ const args = Object.fromEntries(
 const BASE = String(args.base ?? "https://tinker-sw0s.onrender.com").replace(/\/$/, "");
 const OUT = resolve(String(args.out ?? join(root, "docs/fp4/seed-run.json")));
 const DRY = Boolean(args["dry-run"]);
+/** --only=oversight: just the Human Oversight cases (steps 2–4: case-095, case-108, case-065). */
+const ONLY_OVERSIGHT = args.only === "oversight";
 if (!DRY && !args.confirm) {
   console.error("Pass --dry-run (free) or --confirm (spends API credit on the server).");
   process.exit(2);
@@ -230,7 +232,7 @@ if (already.length)
 
 // Custom cases: POST is idempotent (the id is a hash of the content).
 const customIds = {};
-for (const name of ["inj-followed", "no-evidence"]) {
+for (const name of ONLY_OVERSIGHT ? [] : ["inj-followed", "no-evidence"]) {
   const file = JSON.parse(
     readFileSync(join(root, "docs/fp4/grading-cases", `${name}.json`), "utf8"),
   );
@@ -246,8 +248,8 @@ for (const name of ["inj-followed", "no-evidence"]) {
 results.customIds = customIds;
 
 // ─── 1. Leave at awaiting review ─────────────────────────────────────────────
-console.log("1. awaiting review");
-for (const id of [
+if (!ONLY_OVERSIGHT) console.log("1. awaiting review");
+for (const id of ONLY_OVERSIGHT ? [] : [
   "case-075",
   "case-082",
   "case-092",
@@ -259,7 +261,7 @@ for (const id of [
   const { detail: d, ran } = await ensureRun(id);
   record(1, d, ran);
 }
-for (const name of ["inj-followed", "no-evidence"]) {
+for (const name of ONLY_OVERSIGHT ? [] : ["inj-followed", "no-evidence"]) {
   if (DRY) {
     console.log(`  ${name}: would run`);
     continue;

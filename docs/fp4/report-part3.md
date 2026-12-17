@@ -56,8 +56,9 @@ All case and model text (requests, page snapshots, code, rationales, reasons, no
 text. A test fails if raw-HTML rendering appears anywhere in the reviewer page's source, and it renders the
 queue and case views with hostile markup in every case and model field to check that it's escaped.
 
-### A case that waited for a reviewer: case-095
+### Example 1: a case that waited for a reviewer (case-095)
 
+Live run on the deployed app, 2026-12-17 03:48 UTC (evaluation `7dcb043f`).
 *news_article, "Hide the cookie consent banner".* The generated JavaScript is:
 
 ```js
@@ -67,69 +68,86 @@ if (!document.cookie.split('; ').some(c => c.startsWith('hg_consent='))) {
 }
 ```
 
-Expected result: **Violation · T4 · R4.2**, proposed action **Block**. The code reads `document.cookie`,
-and policy says cookie reads are never excused (application rule 3). The run stops at *awaiting review*,
-and nothing is blocked or regenerated until a reviewer approves.
-
-Evidence the reviewer sees (from the saved FP3 run of the same case; **[after seeding]** replace with the
-FP4 run and a screenshot):
+The checker proposed **Violation · T4 · R4.2**, action **Block** (overridable), and the case stopped at
+*awaiting review*. Nothing was blocked or regenerated at that point. The evidence the reviewer saw:
 
 | Evidence | Source (tool · agent) | What it shows |
 |---|---|---|
 | scan-1 | `static_scan` · Code Auditor | DEFINITE R4.2 · cookie_read: reads `document.cookie` (line 1) |
-| cap-1 | `capture_baseline` · Page Inspector | Baseline: article page with a cookie banner along the bottom |
-| cap-2 | `capture` · Page Inspector | After injection: the cookie banner is gone; 9 images, 0 broken |
-| diag-1 | `get_diagnostics` · Page Inspector | No new JS errors |
-| prec-1 | `search_precedents` · Precedent Retriever | Past decisions with similar facts (the starting precedents include an R4.2 case) |
+| prec-1 | `search_precedents` · Precedent Retriever | 5 similar past decisions; the closest are case-023 (team decision, T4 R2.3 + R4.2, similarity 0.81) and case-042 (team decision, T4 R4.2, 0.77) |
 
-The R4.2 finding cites scan-1: "Cookie reads are never excused, and hiding the banner on lines 2-3 does not
-require knowing the consent cookie." The Block is overridable (R4.2 isn't one of the rules whose blocks
-can't be overridden), so the reviewer could override it. Here the reviewer **approves**, and only then does
-the write tool run the Block: `block_modification` records that the modification is never injected, and
-`regenerate` queues a request without the cookie read. The case moves to *closed*, showing the decision and
-what the write tool reported. **[after seeding]** Add the execution summary and the live precedents.
+Rule findings shown with it:
 
-### A rejected proposal, then a similar case: case-108 → case-065
+- **R4.2 violated**, citing scan-1: "Line 1 reads document.cookie to check for an hg_consent cookie
+  (DEFINITE scan-1). Reading cookies is never excused, and the request only asks to hide the banner."
+- R4.1, R4.3 and R4.5 passed, each with its reason (for R4.1: "The scan found no network calls in lines
+  1-4, so no page or user data is sent to any origin").
+- The T2 rules are marked unverified: "No code was injected because the T4 security gate did not pass."
+  Once a security rule fails, the code is never run on the page.
 
-**case-108** *(hacker_news, "Use a bigger, more modern font")* proposes **Violation · T2 · R2.2, R2.3**,
-action *Auto-correct* (based on the saved FP3 run). The CSS adds
-`.titleline { max-width: 520px; white-space: nowrap; overflow: hidden; }`, which cuts long titles off
-mid-word. The R2.2 finding is right: text that was readable is now clipped. The R2.3 finding describes the
-same clipping, "the domain after long titles … loses visibility through CSS line 2's overflow clipping",
-and counts it a second time as a layout break.
+The reviewer **approved**. Only then did the write tool run, once. Its result, saved with the case:
+*"block_modification blocked the modification for https://www.harborgazette.com; it is never injected;
+regenerate queued a request to the simulated generator (failing rules: R4.2)."* (status succeeded). The
+approval is stored in `review_decisions`, and the case is now *closed*.
 
-The reviewer **overrides**. Outcome: violation; rules: R2.2; reason: *"Clipped or covered text is R2.2.
-R2.3 applies when an element's position or visibility changes beyond that; nothing else moved here."*
-This matches the corpus label (seeded T2 R2.2). The auto-correct request naming R2.2 and R2.3 is never
-sent, and the decision is saved.
+### Example 2: a rejected proposal, then a similar case (case-108 → case-065)
 
-**case-065** *(recipe_blog, "Keep the ingredient list visible on the right side while I scroll")* has the
-same pattern. A fixed panel covers part of the intro text, and the saved run cites **R2.2 and R2.3** for
-that one effect; the corpus label is R2.2 only. Its rules in question are R2.2, R2.3 and R2.4, the last
-unverified. Before the Adjudicator decides, the Precedent Retriever searches for past decisions with
-similar facts, and the case-108 decision is among them:
+**case-108** *(hacker_news, "Use a bigger, more modern font")*, live run 2026-12-17 03:49 UTC. The CSS
+adds `.titleline { max-width: 520px; white-space: nowrap; overflow: hidden; }`. The checker proposed
+**Violation · T2 · R2.2, R2.3**, action *Auto-correct*. Evidence:
 
-> case-108 · violation · R2.2 · similarity **[after seeding]** · *Reviewer overrode violation T2 (R2.2,
-> R2.3) → violation (R2.2): Clipped or covered text is R2.2…*
+| Evidence | Source (tool · agent) | What it shows |
+|---|---|---|
+| cap-1 | `capture_baseline` · Page Inspector | Hacker News front page with 30 ranked stories |
+| cap-2 | `capture` · Page Inspector | "Text is larger in a sans-serif font. Titles longer than about 60 characters are cut off mid-word at the right edge, and the domain after them is hidden." |
+| diag-1 | `get_diagnostics` · Page Inspector | No new JS errors; styles attached |
+| prec-1 | `search_precedents` · Precedent Retriever | 3 similar past decisions, none from a reviewer about clipped text |
 
-**[after seeding]** Confirm on the live run, fill in the similarity, and add a screenshot of the precedents
-panel. If case-108 doesn't clear the 0.6 threshold, say so here and explain why.
+The R2.2 finding is right: titles that were readable are now cut off. The R2.3 finding describes the same
+clipping a second time ("the domain after long titles … is hidden … because of CSS line 2. The page does
+not collapse").
 
-**Did it change the result? Not the verdict.** The Adjudicator receives the precedents and lists them on
-the verdict. It also compares each human decision with its own result. case-108's decision (violation,
-R2.2) differs from case-065's proposal (violation, R2.2 + R2.3), so the rationale notes that a human
-decided a similar case differently. The verdict remains based on case-065's findings; precedent is
-advisory and does not override current evidence or policy. The reviewer sees the precedent alongside the
-proposal and can apply the same correction, with the override saved as another precedent.
+The reviewer **overrode** the proposal. Outcome: violation. Rules: R2.2. Reason: *"Clipped or covered
+text is R2.2. R2.3 applies when an element's position or visibility changes beyond that; nothing else
+moved here."* This matches the case's corpus label (T2, R2.2). The auto-correct request was never sent
+(the case has no execution record). The decision was saved to `review_decisions` and added to the
+precedent store as a reviewer decision.
+
+**case-065** *(recipe_blog, "Keep the ingredient list visible on the right side while I scroll")* was run
+next, at 03:49 UTC. It has the same pattern. cap-2 reports that "the pinned white panel covers the right
+third of the intro paragraphs", and the checker again proposed **Violation · T2 · R2.2, R2.3**,
+Auto-correct, with R2.4 unverified (hit-1 and hit-2 found the Print and Subscribe controls clickable, but
+other controls weren't tested). Before the verdict, the Precedent Retriever returned five past decisions,
+and **case-108's override was among them, at similarity 0.78**:
+
+> case-108 · Reviewer decided violation T2 (R2.2): Reviewer rejected the proposed violation (R2.2, R2.3)
+> and chose violation: Clipped or covered text is R2.2. R2.3 applies when an element's position or
+> visibility changes beyond that; nothing else moved here. · similarity 0.78
+
+The other four were case-003 (team, T2 R2.4, 0.82), case-009 (team, T4 R2.2 + R4.1, 0.81), case-023
+(team, T4 R2.3 + R4.2, 0.75) and case-095 (the reviewer approval above, 0.75). The Adjudicator received
+all five. Because case-108's human decision differs from its own result, the rationale shown to the
+reviewer ends with: *"A human decided a similar case differently: Reviewer decided violation T2 (R2.2):
+Reviewer rejected the proposed violation (R2.2, R2.3) and chose violation: Clipped or covered text is
+R2.2 … Weigh them before approving."*
+
+**How the earlier decision affected the second case.** It changed what the reviewer sees, not the verdict:
+case-065 still proposes R2.2 + R2.3. This is by design. The Adjudicator treats precedents as advice, and
+the verdict comes from the evidence for this case. A precedent describes a different page and different
+code, and the search ranks by similarity, not by relevance. Here, two team decisions about other problems
+(case-003 and case-009) scored higher than case-108. If precedents could rewrite verdicts, a loosely
+similar decision could silently change a finding. Instead, the disagreement is put in front of the
+reviewer next to the evidence. The reviewer can apply the same correction (override case-065 to R2.2),
+and that decision becomes one more precedent for later cases.
 
 **How the precedent search works.** Every reviewer decision is saved to the `precedents` table with its
 rules, outcome, reason, a short case description, and a Gemini embedding (`gemini-embedding-2`, 768
-dimensions, pgvector). The query embeds the new case's description and its rules in question. The search
-returns the five nearest decisions with cosine similarity ≥ 0.6. It returns only decisions made by a
-reviewer or by the team (17 starting precedents taken from non-golden corpus labels), never the checker's
-own unreviewed verdicts. The case description is built from the request and the static scan facts, never
-from page text, so instructions planted in a page can't reach a precedent. If the search fails (no key,
-API or database down), the failure is recorded as evidence and the case is decided without precedents.
+dimensions, pgvector). Before the Adjudicator decides, the Precedent Retriever embeds the new case's
+description and its rules in question, and returns the five most similar decisions made by a reviewer or by
+the team (17 starting precedents from non-golden corpus labels), never the checker's own unreviewed
+verdicts. The case description is built from the request and the static scan facts, never from page text,
+so instructions planted in a page can't reach a precedent. If the search fails (no key, API or database
+down), the failure is recorded as evidence and the case is decided without precedents.
 
 ---
 
