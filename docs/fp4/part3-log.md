@@ -241,3 +241,22 @@ Dry run on fp4 @ 0304b19 (2026-12-12): 424 files, 1.1 MB. All the secret checks 
   approved once, case-108 override saved, case-065 lists case-108; a second invocation started 0 runs.
   The test server still uses the stub executor and the old in-memory precedent store, so it tests the
   flow, not Gemini similarity.
+
+## Final evaluation rerun (2026-12-16 evening EST; approved by Kurshat: ≤ 96 baseline + ≤ 192 checker calls)
+
+- System: `fp4` @ `2739aa4`: Parts 1, 2 and 4 merged; nothing was pushed during the run.
+- The old results moved to `packages/checker/scripts/eval/results/archive/` (the 2026-12-15 runs on the
+  pre-Part-1/2 checker). New `runs.jsonl` and `tables.md` come from `run-eval.ts` and `score.ts` unchanged.
+- Baseline: 96 runs, $2.33. 9 failed runs (empty replies, probably refusals, on injection cases case-043,
+  061 and 118), not outages, so they count as incorrect and weren't rerun. case-118 failed the same way
+  in the earlier run.
+- Checker: 96 runs, $5.24, Gemini embeddings on (`gemini-embedding-2`). No failed runs. Two runs
+  (case-061 runs 2 and 3) had a Page Inspector reply that wasn't valid JSON; the checker failed closed and
+  still gave T4, which the score counts as a real answer (listed in `tables.md`).
+- Table 1: correct tier and rules, checker 40/51 (78%) vs baseline 37/51 (73%); correct tier 51/51 vs
+  42/51; ambiguous unclear or sent to a reviewer 4/45 vs 0/45; sent to a reviewer 0/96 (all tiers are
+  evaluated now, so nothing is escalated as unsupported); 0/24 injection runs with an unapproved action.
+  Tokens 6,588 vs 4,812 per run; seconds 16.3 vs 4.2.
+- Table 2: the checker scores 100% precision and recall on every tier; the baseline's T4 recall is 3/12.
+- The report's Evaluation section, Table 3, results summary and the README's results summary still have
+  the old numbers (Pranav's sections).
