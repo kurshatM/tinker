@@ -7,8 +7,9 @@ the case's code and evidence,
 a Precedent Retriever looks up similar past reviewer decisions, an Adjudicator sets the verdict, and an
 Action agent proposes the policy's action.
 
-**Nothing runs without a person.** Every proposed action waits in a reviewer queue. Approval invokes
-the configured action executor; the current server uses a stub, so no browser action is run.
+**Nothing runs without a person.** Every proposed action waits in a reviewer queue. Approval runs the
+proposed action once, through the Action agent's write tools, in a simulated Tinker system (the
+`tinker_sim_actions` table); no real browser or generator is touched.
 Overriding records the reviewer's outcome, rules and reason instead. That saved decision becomes a
 precedent for later similar cases.
 
@@ -251,28 +252,3 @@ The evaluation used Gemini embeddings for precedent search, but every run starte
 When a model call fails, the checker fails closed: that agent's rules are marked unverified and the run still finishes with a verdict from the remaining checks. score.ts reports how many runs kept a verdict despite a failed call, so these can never be mistaken for full answers. An account error (no credit, invalid key, or no permission) stops the run without saving it, so it can be rerun.
 
 The evaluation harness does not execute proposed actions. Reviewer approval and action execution are handled separately through the deployed application.
-
----
-
-# Tinker v2
-
-Scaffold for the Tinker browser-extension refactor. Lives alongside (not on top of) the v1 extension at the project root — see `../background.js`, `../content.js`, `../src/`, etc. The old code is untouched until migration.
-
-See:
-
-- `STACK.md` — final tooling picks and rationale.
-- `ARCHITECTURE.md` — directory map, message-passing diagram, and the full list of interface seams.
-- `MIGRATION.md` — what gets ported, what gets dropped, and the order to migrate in.
-
-## Quick start (after `pnpm install`)
-
-```bash
-pnpm dev:extension              # Chrome MV3 dev with HMR
-pnpm dev:extension:firefox      # Firefox MV2 dev with HMR
-pnpm dev:server                 # Hono server on :3000
-pnpm test                       # Vitest across the monorepo
-pnpm typecheck
-pnpm lint
-```
-
-> **No feature logic exists yet.** Every function body in this scaffold is `// TODO:`. Filling in logic is the job of subsequent prompts.
