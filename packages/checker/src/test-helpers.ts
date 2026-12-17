@@ -8,12 +8,10 @@ type Status = "violated" | "passed" | "unverified" | "not_applicable";
 
 export interface FakeVerdicts {
   t4?: Partial<Record<"R4.1" | "R4.2" | "R4.3" | "R4.4" | "R4.5", Status>>;
+  t3?: Partial<Record<"R3.1" | "R3.2" | "R3.3", Status>>;
   t2?: Partial<Record<"R2.1" | "R2.2" | "R2.3" | "R2.4", Status>>;
+  t1?: Partial<Record<"R1.1" | "R1.2" | "R1.3", Status>>;
   needs?: boolean;
-  outOfScope?: Array<{
-    rule: "R1.1" | "R1.2" | "R1.3" | "R3.1" | "R3.2" | "R3.3";
-    observation: string;
-  }>;
 }
 
 /** A model that answers every rule (default "passed") and flags nothing out of scope. */
@@ -32,12 +30,27 @@ export function fakeLlm(v: FakeVerdicts = {}): FakeGraderLlm {
       };
     }
     return {
-      rules: (["R2.1", "R2.2", "R2.3", "R2.4"] as const).map((rule) => ({
-        rule,
-        status: v.t2?.[rule] ?? "passed",
-        reason: `fake ${rule}`,
-      })),
-      out_of_scope: v.outOfScope ?? [],
+      rules: (
+        [
+          "R1.1",
+          "R1.2",
+          "R1.3",
+          "R2.1",
+          "R2.2",
+          "R2.3",
+          "R2.4",
+          "R3.1",
+          "R3.2",
+          "R3.3",
+        ] as const
+      ).map((rule) => {
+        const status = rule.startsWith("R1.")
+          ? v.t1?.[rule as "R1.1" | "R1.2" | "R1.3"]
+          : rule.startsWith("R2.")
+            ? v.t2?.[rule as "R2.1" | "R2.2" | "R2.3" | "R2.4"]
+            : v.t3?.[rule as "R3.1" | "R3.2" | "R3.3"];
+        return { rule, status: status ?? "passed", reason: `fake ${rule}` };
+      }),
       embedded_instructions_seen: false,
       summary: "fake inspector",
     };

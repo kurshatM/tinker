@@ -26,6 +26,7 @@
   } from "@tinker/core";
   import { onDestroy, onMount, tick } from "svelte";
   import type { PopupWiring } from "../../src/composition/popup.ts";
+  import { openReviewer } from "../../src/review/runtime.js";
 
   let { wiring } = $props<{ wiring: PopupWiring }>();
 
@@ -46,6 +47,8 @@
   let policyConsentRequest = $state<JobStatusSnapshot["policyConsentRequest"]>();
   let policyConsentStatus = $state("");
   let approvingPolicyConsent = $state(false);
+  let reviewerCaseId = $state<string>();
+  let reviewerMessage = $state("");
   let errorMessage = $state("");
   let retryVisible = $state(false);
   let retryCountdown = $state(0);
@@ -116,6 +119,7 @@
     sharpening: "Sharpening...",
     awaiting_confirm: "Done — check the page",
     awaiting_policy_consent: "Waiting for destination approval",
+    awaiting_reviewer: "Sent to reviewer queue",
   };
 
   function stepText(s: JobStatusSnapshot): string {
@@ -134,6 +138,9 @@
     if (s.step === "sharpening" && s.sharpeningCount) {
       return `Sharpening ${s.sharpeningCount} elements...`;
     }
+    if (s.step === "awaiting_reviewer" && s.reviewerCaseId) {
+      return `Sent to reviewer queue, case ${s.reviewerCaseId}`;
+    }
     return base;
   }
 
@@ -143,6 +150,16 @@
         action: BackgroundActions.GetJobStatus,
       });
 
+      if (status.step === "awaiting_reviewer") {
+        stopPolling();
+        hideForge();
+        policyConsentRequest = undefined;
+        reviewerCaseId = status.reviewerCaseId;
+        reviewerMessage = status.reviewerMessage ?? "The case was sent to the reviewer queue.";
+        errorMessage = "";
+        retryVisible = false;
+        return;
+      }
       if (!status.active) {
         stopPolling();
         hideForge();
@@ -297,6 +314,8 @@
 
     lastPrompt = value;
     errorMessage = "";
+    reviewerCaseId = undefined;
+    reviewerMessage = "";
     retryVisible = false;
     isForging = true;
     forgeStatusText = "Analyzing task...";
@@ -586,7 +605,10 @@
     const status = await wiring.bus.sendToBackground({
       action: BackgroundActions.GetJobStatus,
     });
-    if (status.active && status.step !== "done" && status.step !== "error") {
+    if (status.step === "awaiting_reviewer") {
+      reviewerCaseId = status.reviewerCaseId;
+      reviewerMessage = status.reviewerMessage ?? "The case was sent to the reviewer queue.";
+    } else if (status.active && status.step !== "done" && status.step !== "error") {
       policyConsentRequest = status.policyConsentRequest;
       forgeStatusText = stepText(status);
       forgeProgressIndeterminate = status.step !== "awaiting_confirm";
@@ -633,6 +655,15 @@
     color: #fff;
   }
   .policy-consent {
+    margin-top: 12px;
+    padding: 10px;
+    border: 1px solid var(--vermillion, #d44b2c);
+    border-radius: 6px;
+    overflow-wrap: anywhere;
+  }
+  .reviewer-notice {
+    display: grid;
+    gap: 8px;
     margin-top: 12px;
     padding: 10px;
     border: 1px solid var(--vermillion, #d44b2c);
@@ -780,6 +811,14 @@
 
               {#if errorMessage}
                 <div class="error-msg">{errorMessage}</div>
+              {/if}
+              {#if reviewerCaseId}
+                <section class="reviewer-notice">
+                  <div>{reviewerMessage}</div>
+                  <button type="button" class="retry-btn" onclick={openReviewer}>
+                    Open reviewer queue
+                  </button>
+                </section>
               {/if}
               {#if retryVisible}
                 <button class="retry-btn" disabled={retryCountdown > 0} onclick={clickRetry}>

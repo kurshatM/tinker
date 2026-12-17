@@ -114,6 +114,8 @@ export function registerBackgroundHandlers(deps: RegisterBackgroundHandlersDeps)
       ...(job.policyConsentRequest
         ? { policyConsentRequest: job.policyConsentRequest }
         : {}),
+      ...(job.reviewerCaseId ? { reviewerCaseId: job.reviewerCaseId } : {}),
+      ...(job.reviewerMessage ? { reviewerMessage: job.reviewerMessage } : {}),
     };
   });
 

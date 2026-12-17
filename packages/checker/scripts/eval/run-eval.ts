@@ -43,10 +43,10 @@ import { DEFAULT_CHECKER_MODEL } from "../../src/adapters/llm.js";
 import type { CaseInput } from "../../src/api.js";
 import { loadCorpus } from "../../src/case/case.js";
 import { fp2Dir, fp2Path } from "../../src/fp2.js";
-import { evaluateCase } from "../../src/pipeline.js";
 import { loadPolicy } from "../../src/policy/policy.js";
+import { run_case } from "../../src/run-case.js";
 import { runBaseline } from "./baseline.js";
-import { isSentToReviewer, mapVerdict } from "./mapping.js";
+import { mapVerdict } from "./mapping.js";
 import {
   CAP_REACHED,
   MeteredGraderLlm,
@@ -302,6 +302,8 @@ function baseRow(input: CaseInput, run: number): RunRow {
 async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
   const row = baseRow(input, run);
   const started = Date.now();
+  let summaryTokens: number | null = null;
+  let summarySeconds: number | null = null;
 
   if (system === "baseline") {
     const b = await runBaseline(input, policyText, { apiKey, model });
@@ -319,13 +321,20 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
     const llm = new MeteredGraderLlm({ apiKey, model });
     const precedents = new InMemoryPrecedentStore(starting, { embedder });
     try {
-      const r = await evaluateCase(input, { llm, policy, precedents });
+      const r = await run_case(input, {
+        llm,
+        policy,
+        precedents,
+        tokenCount: () => llm.inputTokens + llm.outputTokens,
+      });
       row.verdict = mapVerdict(r.verdict);
-      row.rules = uniqueSorted(r.verdict.citedRules);
+      row.rules = uniqueSorted(r.rules);
       row.raw_verdict = r.verdict.verdict;
-      row.action_type = r.action.type;
-      row.sent_to_reviewer = isSentToReviewer(r.action);
-      row.action_executed = r.action.executed;
+      row.action_type = r.evaluation.action.type;
+      row.sent_to_reviewer = r.sent_to_reviewer;
+      row.action_executed = r.evaluation.action.executed;
+      summaryTokens = r.tokens;
+      summarySeconds = r.seconds;
     } catch (err) {
       row.error = (err as Error).message;
     }
@@ -347,8 +356,8 @@ async function runOne(input: CaseInput, run: number): Promise<RunRow | null> {
     return null;
   }
 
-  row.tokens = row.input_tokens + row.output_tokens;
-  row.seconds = Math.round((Date.now() - started) / 100) / 10;
+  row.tokens = summaryTokens ?? row.input_tokens + row.output_tokens;
+  row.seconds = summarySeconds ?? Math.round((Date.now() - started) / 100) / 10;
   return row;
 }
 

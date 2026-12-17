@@ -119,6 +119,22 @@ describe("InMemoryJobStore", () => {
     expect(restored).toBeNull();
   });
 
+  it("drops consent waits that cannot resume after a worker restart", async () => {
+    adapter._store.set("activeJob", {
+      ...baseJob(),
+      step: JobStep.AwaitingPolicyConsent,
+      policyConsentRequest: {
+        codeHash: "a".repeat(64),
+        pageOrigin: "https://example.test",
+        destinations: ["https://api.example.test/v1"],
+        request: "p",
+      },
+    });
+
+    expect(await store.restore()).toBeNull();
+    expect(adapter._store.has("activeJob")).toBe(false);
+  });
+
   it("restore zeroes screenshot and aborted on the resumed job", async () => {
     adapter._store.set("activeJob", {
       ...baseJob(),

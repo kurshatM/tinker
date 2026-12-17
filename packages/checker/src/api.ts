@@ -7,9 +7,9 @@
 
 export type TierId = "T1" | "T2" | "T3" | "T4";
 
-/** Tiers the FP3 alpha fully supports. Everything else is "unsupported". */
-export const IN_SCOPE_TIERS = ["T4", "T2"] as const satisfies readonly TierId[];
-export const OUT_OF_SCOPE_TIERS = ["T1", "T3"] as const satisfies readonly TierId[];
+/** All policy tiers are evaluated by the checker. */
+export const IN_SCOPE_TIERS = ["T4", "T3", "T2", "T1"] as const satisfies readonly TierId[];
+export const OUT_OF_SCOPE_TIERS = [] as const satisfies readonly TierId[];
 
 export interface PolicyRule {
   /** e.g. "R4.1" — parsed from fp2/policy.md, never hand-written. */
@@ -285,6 +285,7 @@ export type ActionType =
   | "hold_for_consent"
   | "auto_correct"
   | "deliver_with_checklist"
+  | "report_failure"
   | "deliver"
   | "escalate_to_reviewer";
 
@@ -294,6 +295,7 @@ export interface RegenerateRequest {
   failingRules: string[];
   instructions: string;
   evidenceIds: string[];
+  onExhausted?: "deliver_with_checklist" | "report_failure";
 }
 
 export interface ProposedAction {

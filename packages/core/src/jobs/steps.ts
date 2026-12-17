@@ -13,6 +13,7 @@ export const JobStep = {
   SharpeningDone: "sharpening_done",
   AwaitingPolicyConsent: "awaiting_policy_consent",
   AwaitingConfirm: "awaiting_confirm",
+  AwaitingReviewer: "awaiting_reviewer",
   Done: "done",
   Error: "error",
 } as const;

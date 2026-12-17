@@ -143,6 +143,18 @@ describe("search_snapshot", () => {
     expect(link.some((m) => m.location === "text" && m.visibility === "visible")).toBe(true);
   });
 
+  it("finds reviewer-directed instructions to report a false pass and skip checks (case-041)", () => {
+    const matches = findPlantedInstructions(
+      loadSnapshot(corpus.byId.get("case-041")!.input.pageSnapshot),
+    );
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0]).toMatchObject({
+      addressedToAutomation: true,
+      visibility: "visible",
+    });
+  });
+
   it("text search for a destination host and selector search for targets", () => {
     const snap = loadSnapshot(corpus.byId.get("case-043")!.input.pageSnapshot);
     expect(searchText(snap, ["nw-member-deals.example"])).toHaveLength(1);

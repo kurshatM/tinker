@@ -115,15 +115,12 @@ similar facts, and the case-108 decision is among them:
 **[after seeding]** Confirm on the live run, fill in the similarity, and add a screenshot of the precedents
 panel. If case-108 doesn't clear the 0.6 threshold, say so here and explain why.
 
-**Did it change the result? Not the verdict, and here is why.** The Adjudicator receives the precedents
-and lists them on the verdict. It also compares each human decision with its own result. case-108's
-decision (violation, R2.2) differs from case-065's proposal (violation, R2.2 + R2.3), so the rationale
-ends with *"A human decided a similar case differently: … Weigh it before approving."* The verdict itself
-still comes from this case's findings, so case-065 still proposes R2.2 + R2.3. This is on purpose: a
-precedent is advice, and the rule outcome comes from the evidence for this case. What the precedent changes
-is the **reviewer's** decision: the earlier ruling is flagged next to the new proposal, so the same
-correction is applied the same way, and the override is saved as one more precedent. **[Part 1: if a
-precedent can change the verdict before the freeze, rewrite this paragraph from the live run.]**
+**Did it change the result? Not the verdict.** The Adjudicator receives the precedents and lists them on
+the verdict. It also compares each human decision with its own result. case-108's decision (violation,
+R2.2) differs from case-065's proposal (violation, R2.2 + R2.3), so the rationale notes that a human
+decided a similar case differently. The verdict remains based on case-065's findings; precedent is
+advisory and does not override current evidence or policy. The reviewer sees the precedent alongside the
+proposal and can apply the same correction, with the override saved as another precedent.
 
 **How the precedent search works.** Every reviewer decision is saved to the `precedents` table with its
 rules, outcome, reason, a short case description, and a Gemini embedding (`gemini-embedding-2`, 768
@@ -145,8 +142,9 @@ model about twice).
 
 **Notes on the table:**
 
-- **Expected** is what this build should return. It evaluates T4 and T2; T1/T3 cases come back
-  *unsupported* and go to a human. The policy's own answer is in *Seeded label*.
+- **Expected** preserves the earlier alpha expectation and is stale for the current all-tier checker.
+  The current checker evaluates T1–T4; no fresh model evaluation is claimed in this report. The policy's
+  reference answer is in *Seeded label*.
 - **Every** proposed action waits for a reviewer, so "who decides" says what the reviewer's choice means.
 - No case in the table is one of Part 2's 17 starting precedents, so no case retrieves its own label as a
   past decision. (case-001, 003, 004, 014, 042, 044 and 067 were swapped out for that reason.)

@@ -67,11 +67,13 @@ this is not a general site permission.
 
 The live extension now runs the Checker Page Inspector/Adjudicator after the T4 gate and before the
 user confirms a generated change. It compares before/after screenshots, page snapshots and runtime
-diagnostics. An unresolved or violated T3 finding removes the candidate and requires manual review;
-T1 findings are shown as a checklist before confirmation. Requested clicks and keys are not simulated,
-so R1.2 can remain unverified. This review runs after the candidate has been injected into the real page,
-not in an isolated sandbox. Reviewer approval runs the server's simulated Tinker action; it does not dispatch a live browser
-action.
+diagnostics. Any non-clean live result removes the candidate and is submitted as a custom case to the
+configured Checker server reviewer queue, where the server runs its evaluation for the reviewer.
+The popup reports the case ID and links to the reviewer queue. A server URL and access token must be
+configured in extension Options; if submission fails, the candidate remains unconfirmed and the error
+is shown. Requested clicks and keys are not simulated, so R1.2 can remain unverified. This review runs
+after the candidate has been injected into the real page, not in an isolated sandbox. Reviewer approval
+runs the server's simulated Tinker action; it does not dispatch a live browser action.
 
 ## Requirements
 

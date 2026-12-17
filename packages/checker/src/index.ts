@@ -1,8 +1,9 @@
-// @tinker/checker — Tinker Checker (FP3 alpha). Grades Tinker-generated CSS/JS
-// against fp2/policy.md; never generates or executes anything.
+// @tinker/checker — grades Tinker-generated CSS/JS against all tiers of
+// fp2/policy.md; never generates or executes anything.
 
 export * from "./api.js";
 export { evaluateCase, type CheckerDeps } from "./pipeline.js";
+export { run_case, type RunCaseDeps, type RunCaseResult } from "./run-case.js";
 export {
   loadPolicy,
   parsePolicy,

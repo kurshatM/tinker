@@ -47,6 +47,7 @@ import {
 import { createFeedbackLoopRunner } from "../background/feedback-loop.js";
 import { registerBackgroundHandlers } from "../background/message-handlers.js";
 import { hashModCode, PolicyConsentStore } from "../background/policy-consent.js";
+import { submitLiveCaseForReview } from "../background/reviewer-queue.js";
 import {
   PolicyGatedMessageBus,
   type PolicyReviewInput,
@@ -308,7 +309,7 @@ export function wireBackground(opts: WireBackgroundOptions): BackgroundWiring {
         const outcome = await reviewLivePageTiers(
           {
             caseId: `live-${job.modId}`,
-            page: baseline.pageUrl,
+            page: new URL(baseline.pageUrl).hostname,
             pageUrl: baseline.pageUrl,
             request: job.prompt,
             mode: job.modeOverride,
@@ -335,17 +336,21 @@ export function wireBackground(opts: WireBackgroundOptions): BackgroundWiring {
           .map((finding) => `${finding.rule} ${finding.status}: ${finding.reason}`);
         const summary = [outcome.verdict.label, ...findings].join("\n");
         const requiresReviewer =
+          outcome.verdict.verdict !== "no_violation" ||
           outcome.action.type === "report_failure" ||
-          outcome.action.type === "escalate_to_reviewer" ||
-          outcome.findings.some(
-            (finding) => finding.tier === "T3" && finding.status === "violated",
-          );
+          outcome.action.type === "escalate_to_reviewer";
         return {
           requiresReviewer,
           summary,
           message: requiresReviewer
-            ? `Human review required; no confirmation or action was executed. ${outcome.action.rationale}\n${summary}`
+            ? "This live result needs human review."
             : summary,
+          ...(requiresReviewer
+            ? {
+                submitForReview: () =>
+                  submitLiveCaseForReview(outcome.caseInput, browserAdapter.storage.local),
+              }
+            : {}),
         };
       },
     },

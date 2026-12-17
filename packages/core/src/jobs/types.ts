@@ -38,6 +38,8 @@ export interface Job extends JobInputs {
   aborted: boolean;
   sharpeningCount: number;
   policyConsentRequest?: PolicyConsentRequest | undefined;
+  reviewerCaseId?: string | undefined;
+  reviewerMessage?: string | undefined;
 }
 
 /** Slim, popup-facing view. Everything else stays in the background. */
@@ -53,4 +55,6 @@ export interface JobStatusSnapshot {
   scope?: "page" | "domain";
   sharpeningCount?: number;
   policyConsentRequest?: PolicyConsentRequest;
+  reviewerCaseId?: string;
+  reviewerMessage?: string;
 }

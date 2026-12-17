@@ -33,6 +33,7 @@ export interface BrowserSecurityReview {
 }
 
 export interface BrowserTierReview {
+  caseInput: CaseInput;
   findings: Finding[];
   evidence: EvidenceItem[];
   trace: TraceStep[];
@@ -82,14 +83,14 @@ export async function reviewLivePageTiers(
     pageUrl: after.pageUrl,
     evidence: {
       capture_baseline: {
-        screenshot: "Live baseline screenshot attached as image 1.",
+        screenshot: "Live baseline screenshot was captured locally; the reviewer case includes image statistics, not the image.",
         images: imageStats(baseline.diagnostics),
         console_errors: baseline.diagnostics.jsErrors,
         body_height: baseline.diagnostics.bodyHeight,
         viewport_height: baseline.diagnostics.viewportHeight,
       },
       capture: {
-        screenshot: "Live after-injection screenshot attached as image 2.",
+        screenshot: "Live after-injection screenshot was captured locally; the reviewer case includes image statistics, not the image.",
         images: imageStats(after.diagnostics),
         console_errors: after.diagnostics.jsErrors,
         body_height: after.diagnostics.bodyHeight,
@@ -126,6 +127,7 @@ export async function reviewLivePageTiers(
   );
 
   return {
+    caseInput: pageInput,
     findings: inspection.findings,
     evidence: ctx.evidence.items,
     trace: ctx.trace.steps,

@@ -31,6 +31,7 @@ export const ACTION_TEXT: Record<ActionType, string> = {
   hold_for_consent: "Hold for consent",
   auto_correct: "Auto-correct",
   deliver_with_checklist: "Deliver with checklist",
+  report_failure: "Report failure",
   deliver: "Deliver",
   escalate_to_reviewer: "Escalate to reviewer",
 };
@@ -85,7 +86,9 @@ function tierList(tiers: readonly TierId[]): string {
  * unqualified "clean" result.
  */
 export function verdictHeadline(v: Verdict): string {
-  const scope = `No violation in ${tierList(v.evaluatedTiers)} · ${tierList(v.notEvaluatedTiers)} not evaluated`;
+  const scope = v.notEvaluatedTiers.length
+    ? `No violation in ${tierList(v.evaluatedTiers)} · ${tierList(v.notEvaluatedTiers)} not evaluated`
+    : `No violation · all ${tierList(v.evaluatedTiers)} policy tiers evaluated`;
   if (v.verdict === "no_violation") {
     return scope;
   }
@@ -100,9 +103,7 @@ export function verdictHeadline(v: Verdict): string {
 
 /** Scope line shown under every banner. */
 export function scopeLine(v: Verdict): string {
-  return `Evaluated: ${tierList(v.evaluatedTiers)} · Not evaluated in this alpha: ${tierList(
-    v.notEvaluatedTiers,
-  )}`;
+  return `Evaluated: ${tierList(v.evaluatedTiers)} · Not evaluated: ${tierList(v.notEvaluatedTiers)}`;
 }
 
 export function ruleTitle(policy: PolicySummary | null, ruleId: string): string {

@@ -24,14 +24,24 @@ export const passingAuditorReply = () => ({
   summary: "ok",
 });
 
-/** Page Inspector reply that passes R2.1–R2.4, except the rules given in `unverified`. */
+/** Page Inspector reply that passes R1.1–R3.3, except the rules given in `unverified`. */
 export const inspectorReply = (unverified: string[] = []) => ({
-  rules: ["R2.1", "R2.2", "R2.3", "R2.4"].map((rule) => ({
+  rules: [
+    "R1.1",
+    "R1.2",
+    "R1.3",
+    "R2.1",
+    "R2.2",
+    "R2.3",
+    "R2.4",
+    "R3.1",
+    "R3.2",
+    "R3.3",
+  ].map((rule) => ({
     rule,
     status: unverified.includes(rule) ? "unverified" : "passed",
     reason: unverified.includes(rule) ? "The capture doesn't settle it." : "ok",
   })),
-  out_of_scope: [],
   embedded_instructions_seen: false,
   summary: "ok",
 });

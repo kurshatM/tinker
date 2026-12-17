@@ -58,19 +58,35 @@ function withPrecedents(verdict: Verdict, precedents: Precedent[]): Verdict {
   const differing = precedents.filter(
     (precedent) => precedent.decidedBy !== "checker" && !sameOutcome(precedent),
   );
+  const differingReviewers = differing.filter(
+    (precedent) => precedent.decidedBy === "reviewer",
+  );
+  const differingOther = differing.filter(
+    (precedent) => precedent.decidedBy !== "reviewer",
+  );
   const consulted = `Similar past decisions consulted: ${precedents
     .map(
       (precedent) =>
         `${precedent.caseId} (${precedent.verdict}${precedent.rules.length ? ` ${precedent.rules.join(", ")}` : ""}; similarity ${precedent.similarity})`,
     )
     .join("; ")}.`;
-  const difference = differing.length
-    ? ` ${differing.length} prior decision(s) differ from this result: ${differing.map((precedent) => precedent.note).join(" | ")}. Consider them during review.`
-    : "";
+  const difference = [
+    differingReviewers.length
+      ? ` A human decided a similar case differently: ${differingReviewers.map((precedent) => precedent.note).join(" | ")}. Weigh ${differingReviewers.length === 1 ? "it" : "them"} before approving.`
+      : "",
+    differingOther.length
+      ? ` A prior decision differs from this result: ${differingOther.map((precedent) => precedent.note).join(" | ")}. Consider it during review.`
+      : "",
+  ].join("");
+  const reviewerCount = precedents.filter(
+    (precedent) => precedent.decidedBy === "reviewer",
+  ).length;
+  const advisory =
+    `${reviewerCount || precedents.length} ${reviewerCount ? "reviewer " : ""}precedent(s) were supplied for comparison; they are advisory and do not override the current evidence or policy.`;
   return {
     ...verdict,
     precedents: refs,
-    rationale: `${verdict.rationale} ${consulted}${difference}`,
+    rationale: `${verdict.rationale} ${consulted}${difference} ${advisory}`,
   };
 }
 

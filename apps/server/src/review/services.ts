@@ -1,7 +1,7 @@
 // Builds the reviewer services from the checker deps, filling in the
 // defaults (and stubs) for whatever Part 1 and Part 2 haven't supplied yet.
 
-import { evaluateCase } from "@tinker/checker";
+import { run_case } from "@tinker/checker";
 import type { CheckerRouteDeps } from "../routes/checker.js";
 import type { ReviewRouteDeps } from "../routes/review.js";
 import { DecisionService } from "./decisions.js";
@@ -12,8 +12,8 @@ import { ReviewDecisionPrecedentStore } from "./precedents.js";
 export function buildReviewServices(deps: CheckerRouteDeps): ReviewRouteDeps {
   const runCase: RunCase =
     deps.runCase ??
-    ((input, { precedents }) =>
-      evaluateCase(input, { llm: deps.llm, policy: deps.policy, precedents }));
+    (async (input, { precedents }) =>
+      (await run_case(input, { llm: deps.llm, policy: deps.policy, precedents })).evaluation);
   const precedents = deps.precedents ?? new ReviewDecisionPrecedentStore(deps.store);
   const executor = deps.executor ?? new StubActionExecutor();
   return {

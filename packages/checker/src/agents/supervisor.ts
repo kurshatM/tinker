@@ -312,7 +312,10 @@ export function route(ctx: EvalContext): RoutePlan {
     );
   }
   const runCodeAuditor =
-    features.hasJs || features.cssExternalUrls.length > 0 || features.plantedInstructionMatches > 0;
+    features.hasJs ||
+    features.cssExternalUrls.length > 0 ||
+    (scan.css.present && !!scan.css.parseError) ||
+    features.plantedInstructionMatches > 0;
   if (runCodeAuditor) {
     invoked.push({
       agent: "code_auditor",
@@ -323,7 +326,7 @@ export function route(ctx: EvalContext): RoutePlan {
     skipped.push({
       agent: "code_auditor",
       reason:
-        "No JavaScript, external CSS resource, or instruction-like page text can create a T4 capability in this case.",
+        "No JavaScript, external CSS resource, unparseable CSS, or instruction-like page text can create a T4 capability in this case.",
     });
   }
 

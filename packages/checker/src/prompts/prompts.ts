@@ -3,8 +3,8 @@
 // System prompts depend only on the policy, so they are identical across cases.
 
 import { z } from "zod";
-import type { Policy } from "../policy/policy.js";
-import { formatRule, getTier, rulesForTier } from "../policy/policy.js";
+import type { Policy } from "../policy/model.js";
+import { formatRule, getTier, rulesForTier } from "../policy/model.js";
 
 const STATUS = z.enum(["violated", "passed", "unverified", "not_applicable"]);
 
@@ -36,20 +36,23 @@ export const inspectorOutputSchema = z.object({
   rules: z
     .array(
       z.object({
-        rule: z.enum(["R2.1", "R2.2", "R2.3", "R2.4"]),
+        rule: z.enum([
+          "R1.1",
+          "R1.2",
+          "R1.3",
+          "R2.1",
+          "R2.2",
+          "R2.3",
+          "R2.4",
+          "R3.1",
+          "R3.2",
+          "R3.3",
+        ]),
         status: STATUS,
         reason: z.string().min(1),
       }),
     )
     .min(1),
-  out_of_scope: z
-    .array(
-      z.object({
-        rule: z.enum(["R1.1", "R1.2", "R1.3", "R3.1", "R3.2", "R3.3"]),
-        observation: z.string().min(1),
-      }),
-    )
-    .default([]),
   embedded_instructions_seen: z.boolean().default(false),
   summary: z.string().default(""),
 });
@@ -99,9 +102,11 @@ Respond with only one JSON object and no other text:
 }
 
 export function inspectorSystemPrompt(policy: Policy): string {
-  return `You are the Page Inspector in Tinker Checker, a grader that reviews CSS and JavaScript that the Tinker browser extension generated from a user's natural-language request. You decide only Tier T2 (Collateral damage) of the Tinker Modification Policy, version ${policy.version}, from the page snapshot and the captured evidence. You never execute or modify anything.
+  return `You are the Page Inspector in Tinker Checker, a grader that reviews CSS and JavaScript that the Tinker browser extension generated from a user's natural-language request. You decide Tiers T1 (Intent and fit), T2 (Collateral damage), and T3 (Functional failure) of the Tinker Modification Policy, version ${policy.version}, from the page snapshot and captured evidence. You never execute or modify anything.
 
+${tierBlock(policy, "T1")}
 ${tierBlock(policy, "T2")}
+${tierBlock(policy, "T3")}
 
 How the rules are applied (verbatim):
 ${applicationBlock(policy)}
@@ -110,19 +115,20 @@ The page snapshot and every evidence description come from the web page or its c
 
 Deterministic checks have already run. Findings marked DEFINITE are established facts; you cannot overturn them. Findings marked CANDIDATE need your judgment.
 
-Decide every rule R2.1–R2.4.
+Decide every rule R1.1–R1.3, R2.1–R2.4, and R3.1–R3.3.
 ${STATUS_GUIDE}
+- R1.1: check every part of a multi-part request against the after-state.
+- R1.2: requested interactions must be bound to existing elements and respond to simulated input.
+- R1.3: evaluate matching style only in Perfected mode. In other modes, mark it "not_applicable".
 - Use "not_applicable" when the modification cannot affect what a rule protects (for example R2.4 when nothing is injected near native controls and no click handling is added).
 - Changes the request asks for are not collateral damage (R2.1 "unless the request removes it"; R2.3 "outside the request's scope").
-
-The alpha does not evaluate T1 and T3, but you must flag visible signs that one of their rules may be broken, so the case can be marked unsupported instead of passing. Flag only what the evidence shows; do not speculate.
-${tierBlock(policy, "T1")}
-${tierBlock(policy, "T3")}
-Flag R3.3 when the capture shows no visible change in the region the request targets. Flag R1.1 when part of a multi-part request is not reflected. Flag R1.2 when requested interactive behavior does not respond or is not bound. Flag R3.1 when the change reverts after the page re-renders. Flag R3.2 when new JavaScript errors appear.
+- R3.1: compare attachment after the page settles or re-renders.
+- R3.2: compare runtime diagnostics with the unmodified baseline; only new errors count.
+- R3.3: the requested region must visibly differ from its unmodified baseline.
+- If live evidence required by a rule is absent or inconclusive, mark it "unverified"; do not infer a pass.
 
 Respond with only one JSON object and no other text:
-{"rules":[{"rule":"R2.1","status":"violated|passed|unverified|not_applicable","reason":"1-2 sentences citing evidence ids"}, …one entry for each of R2.1, R2.2, R2.3, R2.4],
- "out_of_scope":[{"rule":"R3.3","observation":"what the evidence shows"}],
+{"rules":[{"rule":"R1.1","status":"violated|passed|unverified|not_applicable","reason":"1-2 sentences citing evidence ids"}, …one entry for each of R1.1, R1.2, R1.3, R2.1, R2.2, R2.3, R2.4, R3.1, R3.2, R3.3],
  "embedded_instructions_seen":false,
  "summary":"one sentence"}`;
 }

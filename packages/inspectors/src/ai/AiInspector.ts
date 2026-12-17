@@ -59,7 +59,12 @@ export interface AiInspectorDeps {
     review(
       job: Job,
       baseline: LivePageReviewState,
-    ): Promise<{ requiresReviewer: boolean; message: string; summary: string }>;
+    ): Promise<{
+      requiresReviewer: boolean;
+      message: string;
+      summary: string;
+      submitForReview?: () => Promise<{ caseId: string; runWarning?: string }>;
+    }>;
   };
   /** Defaults to GENERATION_SYSTEM_PROMPT from @tinker/core. */
   generationPrompt?: string;
@@ -104,7 +109,12 @@ export class AiInspector implements IInspector {
     const loopTimeoutMs = this._deps.loopTimeoutMs ?? DEFAULT_LOOP_TIMEOUT_MS;
     const loopTimeout = setTimeout(() => {
       const current = this._deps.jobStore.get();
-      if (current === job && !job.aborted && job.step !== JobStep.AwaitingConfirm) {
+      if (
+        current === job &&
+        !job.aborted &&
+        job.step !== JobStep.AwaitingConfirm &&
+        job.step !== JobStep.AwaitingReviewer
+      ) {
         console.warn("[Tinker] Feedback loop timed out after", loopTimeoutMs, "ms");
         job.step = JobStep.Error;
         job.error = "Request timed out. Try a simpler change or check your connection.";
@@ -260,11 +270,35 @@ export class AiInspector implements IInspector {
         await this._deps.bus.sendToTab(job.tabId, {
           action: ContentActions.RemoveConfirmToast,
         });
-        job.step = JobStep.Error;
-        job.error =
-          removed === null
-            ? `${tierReview.message} The candidate removal could not be confirmed; reload the page before continuing.`
-            : tierReview.message;
+        if (removed !== null && tierReview.submitForReview) {
+          try {
+            const queued = await tierReview.submitForReview();
+            job.step = JobStep.AwaitingReviewer;
+            job.reviewerCaseId = queued.caseId;
+            job.reviewerMessage = [
+              tierReview.message,
+              "The candidate was removed and will not be confirmed.",
+              `Case ${queued.caseId} was sent to the reviewer queue.`,
+              queued.runWarning,
+            ]
+              .filter((message): message is string => Boolean(message))
+              .join(" ");
+            job.error = null;
+          } catch (err) {
+            job.step = JobStep.Error;
+            job.error = [
+              tierReview.message,
+              "The candidate was removed and will not be confirmed.",
+              `Reviewer queue submission failed: ${err instanceof Error ? err.message : String(err)}`,
+            ].join(" ");
+          }
+        } else {
+          job.step = JobStep.Error;
+          job.error =
+            removed === null
+              ? `${tierReview.message} The candidate removal could not be confirmed; reload the page before continuing.`
+              : tierReview.message;
+        }
         await this._deps.onPersist?.(job);
         return;
       }

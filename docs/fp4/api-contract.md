@@ -267,28 +267,21 @@ type OnEvaluationSaved = (record: EvaluationRecord) => Promise<unknown>;   // ne
 Production wiring (`apps/server/src/checker/wiring.ts`) passes all four. Both hooks log errors and
 never fail a run or a decision.
 
-## Open questions
+## Part 1 decisions
 
-### For Part 1 (agents and orchestration)
-
-1. **`run_case` signature.** Is it `run_case(input: CaseInput, deps) → Promise<EvaluationResult>`, as
-   above? Which deps does it take (model client, policy, precedent store)? Will it be exported from
-   `@tinker/checker`?
-2. **Output shape.** The UI and the database need every field of `EvaluationResult` as it is today:
-   `caseId, policyVersion, model, input, routing, findings, evidence, verdict, action, trace,
-   durationMs`. In particular:
-   - every `EvidenceItem` keeps `tool` and `agent` (the UI shows the source of each piece);
-   - `verdict.citedRules`, `verdict.tier`, `verdict.label`, `verdict.rationale`;
-   - `action.type`, `action.label`, `action.overridable`, `action.requiresReviewerApproval`;
-   - the precedents the Adjudicator received, as the `data` of a `search_precedents` evidence item.
-   Please keep these, or tell me what changes.
-3. **Tiers.** FP3 evaluated T4 and T2 only (T1/T3 → `unsupported`). Does FP4 evaluate all four tiers?
-   The grading-case table in the report assumes the policy's actions per tier.
-4. **Do precedents change the verdict?** Today the Adjudicator gets no precedents (the pipeline calls
-   `search_precedents` and records the result as evidence only). If the Adjudicator will use them,
-   how (tie-break on unverified rules, rationale only, …)? The report has to explain it.
-5. **Errors.** Does `run_case` throw on a model failure, or return a fail-closed evaluation? The job
-   becomes `failed` only when it throws.
+1. **`run_case` signature and export.** `run_case(input: CaseInput, deps: RunCaseDeps)` is exported from
+   `@tinker/checker`. It returns `{ evaluation, verdict, rules, sent_to_reviewer, tokens, seconds,
+   action_executed_without_approval }`. The server persists `evaluation`; Part 4 uses the summary fields.
+   `tokens` is `null` when the supplied model client does not expose metering.
+2. **Reviewer hand-off.** `sent_to_reviewer` means the evidence required escalation (`escalate_to_reviewer`);
+   ordinary proposed actions also wait for approval as specified above. The evaluation never executes an
+   action. The Part 4 row records whether any action executed; it remains false in this harness.
+3. **Tier scope.** The checker evaluates all four policy tiers; missing live evidence remains unverified
+   and is not treated as a pass.
+4. **Precedents.** Retrieved precedents are passed to the Adjudicator and cited in its rationale as
+   advisory context. They do not override current evidence or policy.
+5. **Errors.** Model failures return a fail-closed evaluation with unverified rules where needed.
+   Infrastructure errors may still throw; the background job records those as failed.
 
 ### For Part 2 (tools, precedent store, database): answered 2026-12-16 (Weijia)
 
@@ -315,23 +308,3 @@ never fail a run or a decision.
    `case_evaluations`, so a cleanup `truncate` must list them too:
    `truncate tinker_sim_actions, precedents, action_executions, review_decisions, run_jobs, custom_cases, case_evaluations;`
    then restart the server, which re-inserts the starting precedents.
-
-Original questions:
-
-
-1. **Precedent/decision schema.** The server saves decisions in `review_decisions` (shape above).
-   Will your precedent store read that table (adding an `embedding vector(…)` column), or do you want
-   your own table filled through `OnDecisionSaved`? Either works; please pick one.
-2. **Embedding model and dimension** for pgvector, and who computes embeddings (on save, or in a
-   backfill)? Is `CREATE EXTENSION vector` in your migration or should mine add it?
-3. **Search inputs.** `PrecedentQuery` is `{ site, ruleIds, request }`. Do you need more (the CSS/JS,
-   the proposed verdict)? What similarity threshold and top-k?
-4. **What a precedent says.** `Precedent.note` is free text; the server fills it with
-   "Reviewer overrode violation T2 (R2.3) → no_violation: <reason>". Do you want structured fields
-   instead (`decision`, `outcome`, `reason`, `decidedAt`)?
-5. **Write tool.** What is it called, what does it do per action type (Deliver, Deliver with checklist,
-   Auto-correct, Hold for consent, Block, Escalate), and is it idempotent? The server calls it once per
-   approval and never retries.
-6. **Migrations.** Your migrations and mine both go in `apps/server/src/db/migrations`
-   (drizzle-kit, numbered). Mine is `0002_fp4_review`; please number yours after it, or tell me to
-   renumber.

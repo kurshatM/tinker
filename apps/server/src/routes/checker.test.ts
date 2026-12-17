@@ -20,7 +20,7 @@ describe("Tinker Checker routes", () => {
       policyVersion: "1.1",
       corpusCases: 120,
       database: "ok",
-      scope: { evaluated: ["T4", "T2"], unsupported: ["T1", "T3"] },
+      scope: { evaluated: ["T4", "T3", "T2", "T1"], unsupported: [] },
     });
   });
 
@@ -33,8 +33,8 @@ describe("Tinker Checker routes", () => {
     expect(list.items[0]).toMatchObject({
       id: second.evaluationId,
       caseId: "case-014",
-      verdict: "unsupported",
-      actionType: "escalate_to_reviewer",
+      verdict: "violation",
+      actionType: "auto_correct",
     });
     const one = await req(`/v1/evaluations/${second.evaluationId}`);
     expect(one.status).toBe(200);

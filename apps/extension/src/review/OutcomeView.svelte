@@ -54,8 +54,8 @@
       citedRules: record.citedRuleIds,
       label: VERDICT_TEXT[record.verdict as keyof typeof VERDICT_TEXT] ?? String(record.verdict),
       rationale: record.rationale,
-      evaluatedTiers: ["T4", "T2"],
-      notEvaluatedTiers: ["T1", "T3"],
+      evaluatedTiers: ["T4", "T3", "T2", "T1"],
+      notEvaluatedTiers: [],
       unsupportedReasons: [],
       unverifiedRules: [],
     },
@@ -98,7 +98,7 @@
 
     {#if verdict.verdict === "unsupported" && verdict.unsupportedReasons.length}
       <div class="reasons">
-        <div class="small"><strong>Why unsupported</strong> — this case touches a tier the alpha does not evaluate, so it is not given a pass:</div>
+        <div class="small"><strong>Why unsupported</strong> — the evidence adapter could not evaluate all policy tiers, so this is not given a pass:</div>
         <ul>
           {#each verdict.unsupportedReasons as r, i (i)}<li>{r}</li>{/each}
         </ul>
@@ -209,7 +209,7 @@
     {/if}
 
     {#if routing.outOfScopeSignals.length}
-      <h4>Out-of-scope signals (T1/T3)</h4>
+      <h4>Unresolved evidence signals</h4>
       <ul class="plain">
         {#each routing.outOfScopeSignals as s, i (i)}
           <li>

@@ -162,14 +162,14 @@ describe("verdictHeadline", () => {
     citedRules: [],
     label: "Clean",
     rationale: "",
-    evaluatedTiers: ["T4", "T2"],
-    notEvaluatedTiers: ["T1", "T3"],
+    evaluatedTiers: ["T4", "T3", "T2", "T1"],
+    notEvaluatedTiers: [],
     unsupportedReasons: [],
     unverifiedRules: [],
   };
   it("always scopes a no_violation verdict and never says clean", () => {
     const h = verdictHeadline(base);
-    expect(h).toBe("No violation in T4/T2 · T1/T3 not evaluated");
+    expect(h).toBe("No violation · all T4/T3/T2/T1 policy tiers evaluated");
     expect(h.toLowerCase()).not.toContain("clean");
   });
   it("uses the server label for violations", () => {

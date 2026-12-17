@@ -9,6 +9,7 @@ import {
   type IModelClient,
   type IModelRouter,
   type Job,
+  type LivePageReviewState,
   type ModelOverride,
 } from "@tinker/core";
 import { AiInspector } from "./AiInspector.js";
@@ -84,7 +85,10 @@ const baseCtx = {
   modeOverride: "verified" as const,
   prompt: "make headings red",
   domSnapshot: '{"title":"X"}',
+  pageHtml: "<html><body><main></main></body></html>",
 };
+
+const allowPolicyGate = async () => ({ allowed: true, reason: "passed" });
 
 describe("AiInspector.activate", () => {
   it("classifies, generates, and runs the verified mode strategy", async () => {
@@ -94,6 +98,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(ModelId.Sonnet),
       bus: makeBus(),
       jobStore: makeJobStore(),
+      policyGate: allowPolicyGate,
       generationPrompt: "gen",
       resolveMode: (id) => makeMode(id, verifiedRun),
     });
@@ -114,6 +119,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(),
       bus: makeBus(),
       jobStore: makeJobStore(),
+      policyGate: allowPolicyGate,
       resolveMode: () => makeMode("quick"),
     });
     await expect(
@@ -132,6 +138,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(),
       bus: makeBus(),
       jobStore: makeJobStore(),
+      policyGate: allowPolicyGate,
       resolveMode: (id) => (id === "quick" ? makeMode(id, quickRun) : makeMode(id, verifiedRun)),
     });
 
@@ -147,6 +154,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(ModelId.Opus),
       bus: makeBus(),
       jobStore: makeJobStore(),
+      policyGate: allowPolicyGate,
       resolveMode: (id) => makeMode(id),
     });
 
@@ -164,6 +172,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(),
       bus,
       jobStore: makeJobStore(),
+      policyGate: allowPolicyGate,
       resolveMode: (id) => makeMode(id),
     });
 
@@ -179,6 +188,7 @@ describe("AiInspector.activate", () => {
       router: makeRouter(),
       bus: makeBus(),
       jobStore,
+      policyGate: allowPolicyGate,
       resolveMode: (id) => makeMode(id),
     });
 
@@ -186,6 +196,90 @@ describe("AiInspector.activate", () => {
     const job = jobStore.get();
     expect(job?.step).toBe(JobStep.Error);
     expect(job?.error).toMatch(/rephrasing/);
+  });
+
+  it("does not run a mode when the pre-injection security review blocks", async () => {
+    const run = vi.fn(async () => undefined);
+    const jobStore = makeJobStore();
+    const inspector = new AiInspector({
+      client: makeClient("<CSS>body{}</CSS><JS></JS>"),
+      router: makeRouter(),
+      bus: makeBus(),
+      jobStore,
+      policyGate: async () => ({
+        allowed: false,
+        reason: "R4.3 violated: dynamic code",
+      }),
+      resolveMode: () => makeMode("verified", run),
+    });
+
+    await inspector.activate(baseCtx);
+
+    expect(run).not.toHaveBeenCalled();
+    expect(jobStore.get()?.step).toBe(JobStep.Error);
+    expect(jobStore.get()?.error).toContain("R4.3");
+  });
+
+  it("reviews after injection and removes the mod when live policy evidence needs a reviewer", async () => {
+    const bus = makeBus();
+    const jobStore = makeJobStore();
+    const order: string[] = [];
+    const baseline: LivePageReviewState = {
+      pageUrl: "https://x",
+      pageHtml: "<html><body></body></html>",
+      pageHtmlTruncated: false,
+      screenshot: "data:image/png;base64,ZmFrZQ==",
+      diagnostics: {
+        brokenImages: 0,
+        totalImages: 0,
+        jsErrors: [],
+        pageforgeScriptsPresent: 0,
+        pageforgeStylesApplied: 0,
+        pageforgeScriptsApplied: 0,
+        bodyHeight: 100,
+        viewportHeight: 100,
+        unloadedLazyImages: 0,
+      },
+      stylesAttached: null,
+      scriptsAttached: null,
+    };
+    const inspector = new AiInspector({
+      client: makeClient("<CSS>body{}</CSS><JS></JS>"),
+      router: makeRouter(),
+      bus,
+      jobStore,
+      policyGate: allowPolicyGate,
+      liveTierReview: {
+        captureBaseline: async () => {
+          order.push("baseline");
+          return baseline;
+        },
+        review: async () => {
+          order.push("review");
+          return {
+            requiresReviewer: true,
+            message: "T3 requires review",
+            summary: "T3 evidence is unresolved",
+          };
+        },
+      },
+      resolveMode: (id) =>
+        makeMode(
+          id,
+          vi.fn(async () => {
+            order.push("inject");
+          }),
+        ),
+    });
+
+    await inspector.activate(baseCtx);
+
+    expect(order).toEqual(["baseline", "inject", "review"]);
+    expect(jobStore.get()?.step).toBe(JobStep.Error);
+    expect(jobStore.get()?.error).toBe("T3 requires review");
+    const actions = bus._calls.map((call) => (call.payload as { action: string }).action);
+    expect(actions).toContain(ContentActions.RemoveMod);
+    expect(actions).not.toContain(ContentActions.ShowConfirmToast);
   });
 });
 
@@ -199,6 +293,7 @@ describe("AiInspector.deactivate", () => {
       router: makeRouter(),
       bus,
       jobStore,
+      policyGate: allowPolicyGate,
       resolveMode: (id) => makeMode(id),
     });
     await inspector.activate(baseCtx);

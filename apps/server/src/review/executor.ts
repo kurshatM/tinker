@@ -31,6 +31,7 @@ const WOULD: Record<ProposedAction["type"], string> = {
   hold_for_consent: "hold the modification and ask the user to approve the destination",
   block: "block the modification and send the regenerate request without the unsafe behavior",
   escalate_to_reviewer: "record the case as handled by a human reviewer",
+  report_failure: "report the unresolved functional failure",
 };
 
 export class StubActionExecutor implements IActionExecutor {

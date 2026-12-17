@@ -169,7 +169,10 @@ export class ClaudeSharpener implements ISharpener {
       console.log("[Tinker] Sharpening complete:", fixes.length, "fixes applied");
     } catch (err) {
       if ((err as { message?: string })?.message === "ABORTED") throw err;
-      console.log("[Tinker] Sharpening pass error:", (err as { message?: string })?.message);
+      job.step = JobStep.Error;
+      job.error = (err as { message?: string })?.message ?? "The sharpening pass failed.";
+      await this._deps.onPersist?.(job);
+      throw err;
     }
 
     job.step = JobStep.SharpeningDone;

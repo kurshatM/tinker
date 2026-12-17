@@ -95,6 +95,8 @@ export class InMemoryJobStore implements IJobStore {
       model: saved.model ?? null,
       aborted: false,
       sharpeningCount: saved.sharpeningCount ?? 0,
+      reviewerCaseId: saved.reviewerCaseId,
+      reviewerMessage: saved.reviewerMessage,
     };
     this.active = normalized;
     return normalized;

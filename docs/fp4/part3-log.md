@@ -12,14 +12,14 @@ frozen**, so the seeded results come from the final system. Work through these s
    - [x] Pranav, PR #1 (`eval-harness`): re-reviewed, blockers fixed, merged into `fp4` as `8150288` on 2026-12-12 (see the re-review in `docs/fp4/pr-review-pranav.md`).
    - [x] Pranav, PR #2 (`eval-followups`): merged into `fp4` as `b7a7c76` on 2026-12-16, together with the re-run of the 56 checker runs lost to the credit outage (`eval-rerun`, `8a7d9f8`). Corrected checker: 33/51 (65%) vs the baseline's 41/51 (80%). Details in `docs/fp4/pr-review-pranav.md`.
    - [x] PR #3 (`readme-update`: Part 4 README section): merged into `fp4` as `d8d43b1` on 2026-12-16. The design justification goes in the report only (answered on the PR).
-   - [ ] Part 1: `run_case` (still defaults to `evaluateCase`), and whether a precedent can change a verdict (asked 2026-12-16; proposed a narrow T2-only rule-drop).
+   - [x] Part 1: `run_case`, with retrieved precedents passed to the Adjudicator as advisory context.
    - [x] Part 2 (Weijia): the write tool (`SimulatedTinkerExecutor`), embedding precedent search (Gemini + pgvector), `record_case`, migration `0003_fp4_precedents`. Pushed straight to `fp4` (no PR) on 2026-12-16, `835880a`..`5df5f82`, including the production wiring. Checked 2026-12-16 with no API key: checker 153, server 46 (+6 skipped, need Postgres), extension 27 tests pass; server and review page build; no secrets in the diff. Precedents now reach the Adjudicator, which lists them and flags a differing human decision but doesn't change the verdict.
    - [ ] Render needs `GEMINI_API_KEY` (dashboard: Environment → add → Save, which redeploys). Without it, decisions are saved but every case is decided without precedents, and the case-108 → case-065 example won't work.
    - [ ] Minimum glue (Part 3) to swap each stub for the real piece:
-     - `RunCase` default in `apps/server/src/review/services.ts` → `run_case`;
-     - `IActionExecutor` → Part 2's write tool (`kind: "live"`);
-     - `precedents` → Part 2's store.
-     Then re-check `docs/fp4/api-contract.md`'s open questions.
+     - [x] `RunCase` default in `apps/server/src/review/services.ts` → `run_case`;
+     - [x] `IActionExecutor` → Part 2's write tool (`kind: "live"`);
+     - [x] `precedents` → Part 2's store.
+     Then verify the integrated wiring against `docs/fp4/api-contract.md`.
    - [ ] With no API key (`env | grep -c ANTHROPIC` → 0): `pnpm -r test`, `pnpm -r typecheck`, `pnpm --filter @tinker/server build`, `pnpm --filter @tinker/extension build:review-web`.
 2. **Freeze.**
    - [ ] Tell the team `fp4` is frozen. Every push to `fp4` redeploys Render, and a redeploy in the middle of a run marks that run failed.
@@ -70,16 +70,16 @@ frozen**, so the seeded results come from the final system. Work through these s
 | 4c | Report draft → `docs/fp4/report-part3.md` | drafted; screenshots and live quotes wait for seeding, which is deferred to after the freeze ("Resume here") |
 | 4d | Final zip (`git archive` from fp4), once everything is merged and frozen | script ready; check passes on `fp4` @ `b7a7c76` (2026-12-16). Waiting on Parts 1/2 and the freeze |
 
-## Blocked on teammates
+## Part status
 
 | Owner | What | Stub in place |
 |---|---|---|
-| Part 1 | `run_case` entry point: not on any branch yet | `RunCase` in `apps/server/src/review/jobs.ts`, defaulting to `evaluateCase` (FP3 pipeline) |
-| Part 1 | Precedents don't reach the Adjudicator: `search_precedents` results are recorded as evidence only (`packages/checker/src/pipeline.ts`), so a precedent can't change a verdict yet | none needed; the report says so |
+| Part 1 | `run_case` entry point: implemented in `packages/checker/src/run-case.ts`; exported and used by the server and Part 4 runner | `RunCase` in `apps/server/src/review/jobs.ts` persists the full nested `EvaluationResult` |
+| Part 1 | Retrieved precedents reach the Adjudicator as advisory context and do not override current evidence or policy | `search_precedents` evidence is retained for the reviewer |
 | Part 2 | Done 2026-12-16 (`5df5f82`): write tool, embedding precedent search, `precedents` and `tinker_sim_actions` tables. Render still needs `GEMINI_API_KEY` | stubs stay only in the local seed test server |
 | Part 4 | Done: PRs #1, #2 and #3 merged (2026-12-16). Part 2 changed the pipeline (precedent search before every decision, CSS parse failures), and Weijia's doc says both systems must be re-run before the final tables. Spends API credit; team decision | n/a |
 
-Open questions for each are in `docs/fp4/api-contract.md`.
+Part 1 and Part 2 decisions are recorded in `docs/fp4/api-contract.md`.
 
 ## Decisions
 
